@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FLYLE：巨星特首 — 1:1 香港島開放世界</title>
+  <title>FLYLE：巨星特首 — 3A 程式化香港開放世界</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
     body { overflow: hidden; background: #070b14; font-family: "PingFang TC", "Microsoft JhengHei", sans-serif; color: #fff; }
@@ -86,7 +86,7 @@
     .minimap-wrap {
       position: fixed; bottom: 18px; left: 18px;
       width: 170px; height: 170px; border-radius: 50%;
-      background: rgba(6, 18, 34, 0.9); border: 2px solid rgba(255, 213, 79, 0.65);
+      background: rgba(8, 13, 24, 0.85); border: 2px solid rgba(255, 213, 79, 0.65);
       box-shadow: 0 10px 28px rgba(0,0,0,0.6); overflow: hidden;
     }
     #minimap { width: 100%; height: 100%; display: block; }
@@ -155,7 +155,7 @@
     </div>
     <div class="gps-box" id="gps-readout">
       📍 府邸：中環半山頂級莊園<br/>
-      🏔️ 海拔：80m ｜ 🏛️ 距灣仔會展：0.93 km
+      🏔️ 海拔：59m ｜ 🏛️ 距中環政總：1.00 km
     </div>
   </div>
 
@@ -164,12 +164,12 @@
     <div class="sched-header"><span>🚁 私人直升機 1:1 港島地標空降</span></div>
     <div class="tp-grid">
       <button class="tp-btn" data-loc="mid_levels">🦁 中環半山莊園</button>
-      <button class="tp-btn" data-loc="hkcec">🏛️ 灣仔會展中心</button>
-      <button class="tp-btn" data-loc="causeway_bay">🎤 銅鑼灣崇光商圈</button>
+      <button class="tp-btn" data-loc="central_gov">🏛️ 中環政府總部</button>
+      <button class="tp-btn" data-loc="causeway_bay">🎤 銅鑼灣巨星舞台</button>
       <button class="tp-btn" data-loc="south_horizons">🌊 南區海怡半島</button>
     </div>
     <select id="all-landmarks-select" class="tp-select">
-      <option value="">📍 選擇全港島 19 個實測地標／巴士總站空降...</option>
+      <option value="">📍 選擇全港島 20 個真實地標／巴士總站空降...</option>
     </select>
     <div class="sched-header">
       <span>📅 FLYLE 一週行程排程</span>
@@ -184,7 +184,7 @@
     <canvas id="minimap" width="170" height="170"></canvas>
   </div>
 
-  <div id="toast">歡迎回到中環半山頂級莊園！駛出北側大門即可沿盤山車道俯衝維港！</div>
+  <div id="toast">歡迎回到中環半山頂級莊園！駛出北側大門即可沿半山盤山路俯衝維港！</div>
 
   <div class="hud-bottom">
     <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 駕駛</span>
@@ -198,10 +198,10 @@
 
   <script type="module">
     import * as THREE from 'three';
-    import { HKMapEngine, HK_LANDMARKS, HK_COASTLINES, SAMPLED_ROAD_POINTS } from './hk-map-3d.js';
+    import { HKMapEngine, HK_LANDMARKS, SAMPLED_ROAD_POINTS } from './hk-map-3d.js';
 
     // ============================================================================
-    // 0. 香港載具與街頭互動音效引擎 (純 ./audio/ 相對路徑綁定)
+    // 0. 香港載具與街頭互動音效引擎 (讀取 audio/ 資料夾內的 10 個 .wav 原聲帶)
     // ============================================================================
     class HKAudioEngine {
       constructor() {
@@ -210,11 +210,7 @@
         this.lastPlayed = {};
 
         this.files = {
-          octopus:      './audio/2298 Octopus.wav',
-          reverseWarn:  './audio/5202 Reverse Warning.wav',
           buzzer:       './audio/TH7102 B_D Buzzer.wav',
-          hornStart:    './audio/9145 Horn Start.wav',
-          horn:         './audio/9145 Horn.wav',
           gearBtn:      './audio/Voith Gear Button.wav',
           gearBtnN:     './audio/Voith Gear Button N.wav',
           telargo:      './audio/95XX Telargo Sound.wav',
@@ -223,9 +219,7 @@
           handbrakeOn:  './audio/8325 Handbrake.wav',
           handbrakeOff: './audio/8325 Off Handbrake.wav',
           money1:       './audio/8355 Money.wav',
-          money2:       './audio/8355 Money 2.wav',
-          dduConfirm:   './audio/9504 DDU Confirm.wav',
-          dduSelect:    './audio/9504 DDU Select.wav'
+          money2:       './audio/8355 Money 2.wav'
         };
 
         this.bank = {};
@@ -279,15 +273,15 @@
       const muted = sfx.toggleMute();
       audioToggleBtn.textContent = muted ? '🔇 音效：靜音' : '🔊 音效：開啟';
       audioToggleBtn.classList.toggle('muted', muted);
-      if (!muted) sfx.play('octopus', { volume: 0.75 });
+      if (!muted) sfx.play('gearBtn', { volume: 0.7 });
     };
 
     // 1. 場景與渲染器
     const container = document.getElementById('canvas-container');
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x3d2c4e, 0.00036);
+    scene.fog = new THREE.FogExp2(0x3d2c4e, 0.00038);
 
-    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.4, 4800);
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.4, 4200);
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -300,10 +294,10 @@
     // 2. 初始化香港島 1:1 3D 地圖與天氣引擎
     const mapEngine = new HKMapEngine(scene, camera, renderer);
 
-    // 3. 主角 FLYLE 的開篷超跑 ＋ 寵物獅子（出生於中環半山頂級莊園 -4380, 80.25, 885，車頭朝北 -Z）
+    // 3. 主角 FLYLE 的精細開篷超跑 ＋ 寵物獅子（出生於中環半山頂級莊園）
     const playerCar = new THREE.Group();
     playerCar.position.copy(HK_LANDMARKS.mid_levels.pos);
-    playerCar.rotation.y = 0; // 車頭朝北 (-Z)，直指北側大門牌樓出口 (Z = 815)
+    playerCar.rotation.y = 0; // 車頭朝北 (-Z)，直指中環半山莊園大門出口與維多利亞港
     scene.add(playerCar);
 
     const bodyPaint = new THREE.MeshStandardMaterial({ color: 0xffb703, metalness: 0.85, roughness: 0.18 });
@@ -406,7 +400,7 @@
     function teleportToLandmark(lm) {
       if (!lm) return;
       playerCar.position.copy(lm.pos);
-      playerCar.position.y += 0.25;
+      playerCar.position.y += 0.35;
       velocity = 0;
       if (lm.id === 'mid_levels') heading = 0;
       sfx.play('doorLock', { volume: 0.85 });
@@ -421,9 +415,9 @@
         mapEngine.setWeather(btn.dataset.w);
         sfx.play('gearBtnN', { volume: 0.75 });
         const tips = {
-          sunny: '☀️ 天文台：維港晴空萬里，半山盤山路抓地力 100%！',
+          sunny: '☀️ 天文台：維港晴空萬里，半山山路抓地力 100%！',
           sunset: '🌇 天文台：太平山金紫黃昏，中環半山俯瞰維港霓虹初上！',
-          night: '🌃 天文台：香港不夜城模式，全港霓虹招牌與電車夜燈全開！',
+          night: '🌃 天文台：香港不夜城模式，全港霓虹招牌全開！',
           rain: '🌧️ 天文台發出紅色暴雨警告：半山斜坡濕滑，請注意過彎煞車！',
           storm: '⛈️ 天文台發出黑色暴雨警告：狂風雷暴、能見度極低，極限駕駛模式！'
         };
@@ -435,6 +429,7 @@
       btn.onclick = () => teleportToLandmark(HK_LANDMARKS[btn.dataset.loc]);
     });
 
+    // 填充全港島 20 個真實地標下拉選單
     const allSelect = document.getElementById('all-landmarks-select');
     const uniqueLandmarks = Object.values(HK_LANDMARKS).filter(
       (v, i, arr) => arr.findIndex((item) => item.id === v.id) === i
@@ -454,7 +449,7 @@
 
     const scheduleTypes = [
       { label: '🎤 銅鑼灣巨星舞台', landmark: HK_LANDMARKS.causeway_bay, pop: +12, gov: -3, cash: +15, msg: '維港巨星舞台萬人合唱！全球巨星人氣飆升，進帳 HK$15 億！' },
-      { label: '🏛️ 灣仔會展特首峰會', landmark: HK_LANDMARKS.hkcec, pop: -2, gov: +14, cash: +5, msg: '會展中心宣布開明新政！香港市民支持度大增！' },
+      { label: '🏛️ 中環特首政務會', landmark: HK_LANDMARKS.central_gov, pop: -2, gov: +14, cash: +5, msg: '中環政總宣布開明新政！香港市民支持度大增！' },
       { label: '🦁 中環半山莊園休整', landmark: HK_LANDMARKS.mid_levels, pop: +2, gov: +2, cash: +2, msg: '回到中環半山別墅俯瞰維港、陪獅子曬太陽，身心完全恢復！' }
     ];
     const weekDays = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
@@ -472,7 +467,7 @@
         b.textContent = scheduleTypes[weekPlan[idx]].label;
         b.onclick = () => {
           weekPlan[idx] = (weekPlan[idx] + 1) % scheduleTypes.length;
-          sfx.play('dduSelect', { volume: 0.75 });
+          sfx.play('money1', { volume: 0.75 });
           renderSchedule();
         };
         row.appendChild(b);
@@ -485,26 +480,13 @@
     document.getElementById('start-mission-btn').onclick = () => {
       activeMission = scheduleTypes[weekPlan[currentDayIdx]];
       mapEngine.setNavBeacon(activeMission.landmark.pos, activeMission.landmark.color);
-      sfx.play('dduConfirm', { volume: 0.85 });
+      sfx.play('doorLock', { volume: 0.85 });
       showToast(`已設定導航目標：${activeMission.label}！可沿中環半山盤山路飛馳或空降`);
     };
 
-    // 5. GPS 雷達小地圖繪製（含真實香港島／鴨脷洲海岸線輪廓）
+    // 5. GPS 雷達小地圖繪製
     const minimapCanvas = document.getElementById('minimap');
     const mCtx = minimapCanvas.getContext('2d');
-
-    function drawCoastPoly(poly, scale) {
-      mCtx.beginPath();
-      poly.forEach(([px, pz], idx) => {
-        const rx = (px - playerCar.position.x) * scale;
-        const rz = (pz - playerCar.position.z) * scale;
-        if (idx === 0) mCtx.moveTo(rx, rz);
-        else mCtx.lineTo(rx, rz);
-      });
-      mCtx.closePath();
-      mCtx.fill();
-      mCtx.stroke();
-    }
 
     function renderMinimap() {
       mCtx.clearRect(0, 0, 170, 170);
@@ -512,18 +494,9 @@
       mCtx.translate(85, 85);
       mCtx.rotate(heading);
 
-      const scale = 0.048;
-
-      // 繪製真實港島與鴨脷洲陸地海岸線
-      mCtx.fillStyle = 'rgba(34, 75, 53, 0.55)';
-      mCtx.strokeStyle = 'rgba(125, 211, 252, 0.45)';
-      mCtx.lineWidth = 1.2;
-      drawCoastPoly(HK_COASTLINES.mainIsland, scale);
-      drawCoastPoly(HK_COASTLINES.apLeiChau, scale);
-
-      // 繪製全島路網
-      mCtx.strokeStyle = '#94a3b8';
-      mCtx.lineWidth = 2.6;
+      const scale = 0.055;
+      mCtx.strokeStyle = '#64748b';
+      mCtx.lineWidth = 3.5;
       mCtx.beginPath();
       for (let i = 0; i < SAMPLED_ROAD_POINTS.length; i += 6) {
         const rp = SAMPLED_ROAD_POINTS[i];
@@ -534,19 +507,17 @@
       }
       mCtx.stroke();
 
-      // 繪製 19 個實測地標光點
       uniqueLandmarks.forEach((lm) => {
         const lx = (lm.pos.x - playerCar.position.x) * scale;
         const lz = (lm.pos.z - playerCar.position.z) * scale;
         mCtx.fillStyle = '#' + lm.color.toString(16).padStart(6, '0');
         mCtx.beginPath();
-        mCtx.arc(lx, lz, lm.id === 'mid_levels' ? 5.2 : 3.5, 0, Math.PI * 2);
+        mCtx.arc(lx, lz, lm.id === 'mid_levels' ? 5.5 : 3.8, 0, Math.PI * 2);
         mCtx.fill();
       });
 
       mCtx.restore();
 
-      // 中央主角箭頭
       mCtx.fillStyle = '#ffd54f';
       mCtx.beginPath();
       mCtx.moveTo(85, 77);
@@ -560,7 +531,7 @@
     // 6. 載具物理操控
     const keys = {};
     let velocity = 0;
-    let heading = 0; // 初始車頭朝北 (-Z)，面向中環半山莊園大門出口 (Z = 815)
+    let heading = 0; // 初始車頭朝北 (-Z)，面向中環半山莊園大門出口
     let camMode = 0;
     const camNames = ['GTA 動態追尾', '電影環繞特寫', '高空俯視街區'];
     let cinematicTimer = 0;
@@ -576,8 +547,8 @@
         sfx.play('handbrakeOn', { volume: 0.85, cooldownMs: 180 });
       }
       if (k === 'h' && !e.repeat) {
-        sfx.play('horn', { volume: 0.9, cooldownMs: 250 });
-        showToast('📯 嘟嘟——！沿途市民與叮叮車乘客紛紛向巨星特首 FLYLE 揮手！');
+        sfx.play('buzzer', { volume: 0.9, cooldownMs: 250 });
+        showToast('📯 嘟嘟——！路人紛紛向巨星特首 FLYLE 揮手致意！');
       }
       if (k === 'c' && !e.repeat) {
         camMode = (camMode + 1) % 3;
@@ -613,10 +584,6 @@
         sfx.play('airBrakeOpen', { volume: 0.72, cooldownMs: 1200 });
       }
       wasTurbo = !!(turbo && accelInput > 0);
-
-      if (velocity < -2.5) {
-        sfx.play('reverseWarn', { volume: 0.45, cooldownMs: 950, restart: false });
-      }
 
       const brakingNow = (accelInput < 0 && velocity > 16);
       if (brakingNow && !wasBraking) {
@@ -660,7 +627,7 @@
 
       if (activeMission) {
         const d = Math.hypot(playerCar.position.x - activeMission.landmark.pos.x, playerCar.position.z - activeMission.landmark.pos.z);
-        if (d < 38) {
+        if (d < 36) {
           popularity = Math.max(0, Math.min(100, popularity + activeMission.pop));
           govSupport = Math.max(0, Math.min(100, govSupport + activeMission.gov));
           wealthBillion += activeMission.cash;
@@ -671,8 +638,8 @@
           document.getElementById('gov-bar').style.width = govSupport + '%';
           document.getElementById('wealth-val').textContent = `HK$ ${wealthBillion.toLocaleString()} 億`;
 
-          sfx.play('octopus', { volume: 0.9 });
-          setTimeout(() => sfx.play('money2', { volume: 0.9 }), 420);
+          sfx.play('telargo', { volume: 0.95 });
+          setTimeout(() => sfx.play('money2', { volume: 0.9 }), 550);
 
           showToast(`【${weekDays[currentDayIdx]}完成】${activeMission.msg}`);
           activeMission = null;
@@ -684,10 +651,10 @@
       }
 
       const distHome = (Math.hypot(playerCar.position.x - HK_LANDMARKS.mid_levels.pos.x, playerCar.position.z - HK_LANDMARKS.mid_levels.pos.z) / 1000).toFixed(2);
-      const distHKCEC = (Math.hypot(playerCar.position.x - HK_LANDMARKS.hkcec.pos.x, playerCar.position.z - HK_LANDMARKS.hkcec.pos.z) / 1000).toFixed(2);
+      const distCT = (Math.hypot(playerCar.position.x - HK_LANDMARKS.central_gov.pos.x, playerCar.position.z - HK_LANDMARKS.central_gov.pos.z) / 1000).toFixed(2);
       document.getElementById('gps-readout').innerHTML =
         `🏔️ 海拔：<strong>${Math.round(playerCar.position.y)}m</strong> ｜ 距半山府邸：<strong>${distHome} km</strong><br/>` +
-        `🏛️ 距灣仔會展：<strong>${distHKCEC} km</strong>`;
+        `🏛️ 距中環政總：<strong>${distCT} km</strong>`;
       document.getElementById('speed-display').textContent = `${Math.round(Math.abs(velocity) * 3.6)} km/h`;
 
       const desiredCam = new THREE.Vector3();
@@ -720,7 +687,7 @@
       renderer.render(scene, camera);
     }
 
-    showToast('歡迎回到 FLYLE 的中環半山頂級莊園！駛出北側大門即可俯衝維港！');
+    showToast('歡迎回到 FLYLE 的中環半山頂級莊園！駛出大門即可俯衝中環與維港！');
     animate();
   </script>
 </body>
