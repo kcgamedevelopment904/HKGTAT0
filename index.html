@@ -28,7 +28,7 @@
 
     /* 左上角 FLYLE 狀態與實時數值 */
     .hud-stats {
-      position: fixed; top: 68px; left: 18px; width: 315px;
+      position: fixed; top: 68px; left: 18px; width: 325px;
       background: rgba(10, 15, 28, 0.78); backdrop-filter: blur(12px);
       border: 1px solid rgba(255, 215, 100, 0.35); border-radius: 14px;
       padding: 15px; box-shadow: 0 12px 32px rgba(0,0,0,0.45);
@@ -50,19 +50,24 @@
 
     /* 右上角：直升機空降 & 一週行程排程 */
     .hud-schedule {
-      position: fixed; top: 68px; right: 18px; width: 335px;
+      position: fixed; top: 68px; right: 18px; width: 345px;
       background: rgba(10, 15, 28, 0.78); backdrop-filter: blur(12px);
       border: 1px solid rgba(100, 200, 255, 0.35); border-radius: 14px;
       padding: 15px; box-shadow: 0 12px 32px rgba(0,0,0,0.45);
     }
     .sched-header { font-size: 13px; font-weight: 800; margin-bottom: 8px; color: #4fc3f7; display: flex; justify-content: space-between; }
-    .tp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+    .tp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
     .tp-btn {
       background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.18);
       color: #fff; padding: 7px 8px; border-radius: 8px; font-size: 12px; font-weight: 700;
       cursor: pointer; text-align: left; transition: 0.2s;
     }
     .tp-btn:hover { background: rgba(255, 213, 79, 0.22); border-color: #ffd54f; }
+    .tp-select {
+      width: 100%; margin-bottom: 12px; padding: 6px 8px; border-radius: 8px;
+      background: rgba(15, 23, 42, 0.92); color: #ffd54f; border: 1px solid rgba(255, 213, 79, 0.45);
+      font-size: 12px; font-weight: 700; cursor: pointer;
+    }
     .day-list { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
     .day-row {
       display: flex; justify-content: space-between; align-items: center;
@@ -149,20 +154,23 @@
       <div class="bar-bg"><div id="gov-bar" class="bar-fill"></div></div>
     </div>
     <div class="gps-box" id="gps-readout">
-      📍 目前位置：西貢海景頂級莊園<br/>
-      🏔️ 海拔：2m ｜ 🎤 距啟德：1.91 km
+      📍 府邸：中環半山頂級莊園<br/>
+      🏔️ 海拔：59m ｜ 🏛️ 距中環政總：1.00 km
     </div>
   </div>
 
   <!-- 右上角直升機空降 & 一週行程 -->
   <div class="hud-schedule">
-    <div class="sched-header"><span>🚁 私人直升機 1:1 地標空降</span></div>
+    <div class="sched-header"><span>🚁 私人直升機 1:1 港島地標空降</span></div>
     <div class="tp-grid">
-      <button class="tp-btn" data-loc="saikung">🦁 西貢海景莊園</button>
-      <button class="tp-btn" data-loc="mountain">🏔️ 飛鵝山山路彎道</button>
-      <button class="tp-btn" data-loc="kaitak">🎤 啟德主場館</button>
-      <button class="tp-btn" data-loc="central">🏛️ 中環政府總部</button>
+      <button class="tp-btn" data-loc="mid_levels">🦁 中環半山莊園</button>
+      <button class="tp-btn" data-loc="central_gov">🏛️ 中環政府總部</button>
+      <button class="tp-btn" data-loc="causeway_bay">🎤 銅鑼灣巨星舞台</button>
+      <button class="tp-btn" data-loc="south_horizons">🌊 南區海怡半島</button>
     </div>
+    <select id="all-landmarks-select" class="tp-select">
+      <option value="">📍 選擇全港島 20 個真實地標／巴士總站空降...</option>
+    </select>
     <div class="sched-header">
       <span>📅 FLYLE 一週行程排程</span>
       <span id="current-day-label" style="color:#ffd54f;">週一</span>
@@ -176,7 +184,7 @@
     <canvas id="minimap" width="170" height="170"></canvas>
   </div>
 
-  <div id="toast">歡迎回到西貢頂級海景莊園！駛出大門即可沿飛鵝山盤山路狂飆！</div>
+  <div id="toast">歡迎回到中環半山頂級莊園！駛出北側大門即可沿半山盤山路俯衝維港！</div>
 
   <div class="hud-bottom">
     <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 駕駛</span>
@@ -201,18 +209,17 @@
         this.unlocked = false;
         this.lastPlayed = {};
 
-        // 對應 audio/ 資料夾下的 10 個真實音效檔名
         this.files = {
-          buzzer:       'audio/TH7102 B_D Buzzer.wav',       // H 鍵喇叭鳴笛 / 撞牆警示
-          gearBtn:      'audio/Voith Gear Button.wav',       // 切換運鏡 / 啟動按鈕
-          gearBtnN:     'audio/Voith Gear Button N.wav',     // 天氣切換 / 排入空檔按鈕
-          telargo:      'audio/95XX Telargo Sound.wav',      // 港式經典「叮咚」報站（任務完成／空降抵達）
-          airBrakeOpen: 'audio/7058 B_D Open.wav',           // 氣動排氣聲（渦輪啟動／急煞釋壓）
-          doorLock:     'audio/8038 Door Lock.wav',          // 車門中控上鎖（空降出發／鎖定導航）
-          handbrakeOn:  'audio/8325 Handbrake.wav',          // 拉起機械手煞車 (Space)
-          handbrakeOff: 'audio/8325 Off Handbrake.wav',      // 鬆開機械手煞車
-          money1:       'audio/8355 Money.wav',              // 行程排程調整音效
-          money2:       'audio/8355 Money 2.wav'             // 任務結算聲望與資金入帳音效
+          buzzer:       'audio/TH7102 B_D Buzzer.wav',
+          gearBtn:      'audio/Voith Gear Button.wav',
+          gearBtnN:     'audio/Voith Gear Button N.wav',
+          telargo:      'audio/95XX Telargo Sound.wav',
+          airBrakeOpen: 'audio/7058 B_D Open.wav',
+          doorLock:     'audio/8038 Door Lock.wav',
+          handbrakeOn:  'audio/8325 Handbrake.wav',
+          handbrakeOff: 'audio/8325 Off Handbrake.wav',
+          money1:       'audio/8355 Money.wav',
+          money2:       'audio/8355 Money 2.wav'
         };
 
         this.bank = {};
@@ -244,12 +251,8 @@
           }
           base.volume = Math.max(0, Math.min(1, volume));
           const p = base.play();
-          if (p && typeof p.catch === 'function') {
-            p.catch(() => {}); // 忽略瀏覽器首次互動前的自動播放攔截或尚未上傳檔案時的錯誤
-          }
-        } catch (e) {
-          // 確保音效不影響主遊戲迴圈流暢度
-        }
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (e) {}
       }
 
       toggleMute() {
@@ -276,9 +279,9 @@
     // 1. 場景與渲染器
     const container = document.getElementById('canvas-container');
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x3d2c4e, 0.00042);
+    scene.fog = new THREE.FogExp2(0x3d2c4e, 0.00038);
 
-    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.4, 3800);
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.4, 4200);
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -288,13 +291,13 @@
     renderer.toneMappingExposure = 1.15;
     container.appendChild(renderer.domElement);
 
-    // 2. 初始化程式化香港 3D 地圖與天氣引擎
+    // 2. 初始化香港島 1:1 3D 地圖與天氣引擎
     const mapEngine = new HKMapEngine(scene, camera, renderer);
 
-    // 3. 主角 FLYLE 的精細開篷超跑 ＋ 寵物獅子
+    // 3. 主角 FLYLE 的精細開篷超跑 ＋ 寵物獅子（出生於中環半山頂級莊園）
     const playerCar = new THREE.Group();
-    playerCar.position.copy(HK_LANDMARKS.saikung.pos);
-    playerCar.rotation.y = Math.PI; // 車頭朝向莊園大門出口 (+Z)
+    playerCar.position.copy(HK_LANDMARKS.mid_levels.pos);
+    playerCar.rotation.y = 0; // 車頭朝北 (-Z)，直指中環半山莊園大門出口與維多利亞港
     scene.add(playerCar);
 
     const bodyPaint = new THREE.MeshStandardMaterial({ color: 0xffb703, metalness: 0.85, roughness: 0.18 });
@@ -326,7 +329,6 @@
     spoiler.position.set(0, 1.15, 2.25);
     playerCar.add(spoiler);
 
-    // 四顆獨立車輪
     const wheels = [];
     const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.32, 18);
     wheelGeo.rotateZ(Math.PI / 2);
@@ -337,7 +339,6 @@
       wheels.push(w);
     });
 
-    // 超跑雙頭燈（包含真實投射聚光燈）
     const headLampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const headLampL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.12), headLampMat);
     headLampL.position.set(-0.78, 0.68, -2.46);
@@ -350,7 +351,6 @@
     spotLight.target.position.set(0, 0.2, -25);
     playerCar.add(spotLight, spotLight.target);
 
-    // 煞車尾燈
     const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
     const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.12), tailMat);
     tailL.position.set(-0.75, 0.74, 2.46);
@@ -382,9 +382,12 @@
     lion.position.set(0.52, 0, 0.12);
     playerCar.add(lion);
 
-    // 4. 天氣切換、行程表與互動事件
+    // 4. 天氣切換、全港島空降與行程表
+    let popularity = 78;
+    let govSupport = 70;
     let wealthBillion = 3280;
-    let popularity = 78, govSupport = 70, currentDayIdx = 0, activeMission = null, cinematicTimer = 0;
+    let currentDayIdx = 0;
+    let activeMission = null;
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -394,38 +397,60 @@
       el._t = setTimeout(() => { el.style.opacity = '0'; }, 3800);
     }
 
+    function teleportToLandmark(lm) {
+      if (!lm) return;
+      playerCar.position.copy(lm.pos);
+      playerCar.position.y += 0.35;
+      velocity = 0;
+      if (lm.id === 'mid_levels') heading = 0;
+      sfx.play('doorLock', { volume: 0.85 });
+      setTimeout(() => sfx.play('telargo', { volume: 0.85 }), 260);
+      showToast(`🚁 私人直升機已將 FLYLE 與超跑空降至：${lm.name}`);
+    }
+
     document.querySelectorAll('.w-btn').forEach((btn) => {
       btn.onclick = () => {
-        sfx.play('gearBtnN', { volume: 0.75 });
         document.querySelectorAll('.w-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         mapEngine.setWeather(btn.dataset.w);
+        sfx.play('gearBtnN', { volume: 0.75 });
         const tips = {
-          sunny: '☀️ 天氣切換為「維港晴空」，路面抓地力最佳！',
-          sunset: '🌇 天氣切換為「太平山黃昏」，維港兩岸霓虹初上！',
-          night: '🌃 天氣切換為「霓虹夜景」，體驗《香港狂飆》不夜城！',
-          rain: '🌧️ 天文台發出「紅色暴雨警告」，路面濕滑請小心過彎！',
-          storm: '⛈️ 天文台發出「黑色暴雨警告」，雷電交加、能見度降低！'
+          sunny: '☀️ 天文台：維港晴空萬里，半山山路抓地力 100%！',
+          sunset: '🌇 天文台：太平山金紫黃昏，中環半山俯瞰維港霓虹初上！',
+          night: '🌃 天文台：香港不夜城模式，全港霓虹招牌全開！',
+          rain: '🌧️ 天文台發出紅色暴雨警告：半山斜坡濕滑，請注意過彎煞車！',
+          storm: '⛈️ 天文台發出黑色暴雨警告：狂風雷暴、能見度極低，極限駕駛模式！'
         };
         showToast(tips[btn.dataset.w]);
       };
     });
 
     document.querySelectorAll('.tp-btn').forEach((btn) => {
-      btn.onclick = () => {
-        const lm = HK_LANDMARKS[btn.dataset.loc];
-        playerCar.position.copy(lm.pos);
-        velocity = 0;
-        sfx.play('doorLock', { volume: 0.85 });
-        setTimeout(() => sfx.play('telargo', { volume: 0.85 }), 260);
-        showToast(`🚁 私人直升機已將 FLYLE 與超跑空降至：${lm.name}`);
-      };
+      btn.onclick = () => teleportToLandmark(HK_LANDMARKS[btn.dataset.loc]);
     });
 
+    // 填充全港島 20 個真實地標下拉選單
+    const allSelect = document.getElementById('all-landmarks-select');
+    const uniqueLandmarks = Object.values(HK_LANDMARKS).filter(
+      (v, i, arr) => arr.findIndex((item) => item.id === v.id) === i
+    );
+    uniqueLandmarks.forEach((lm) => {
+      const opt = document.createElement('option');
+      opt.value = lm.id;
+      opt.textContent = `[${lm.district}] ${lm.name}`;
+      allSelect.appendChild(opt);
+    });
+    allSelect.onchange = () => {
+      if (allSelect.value) {
+        teleportToLandmark(HK_LANDMARKS[allSelect.value]);
+        allSelect.value = '';
+      }
+    };
+
     const scheduleTypes = [
-      { label: '🎤 啟德演唱會', landmark: HK_LANDMARKS.kaitak, pop: +12, gov: -3, cash: +15, msg: '啟德主場館萬人合唱！全球巨星人氣飆升，進帳 HK$15 億！' },
-      { label: '🏛️ 特首政務會', landmark: HK_LANDMARKS.central, pop: -2, gov: +14, cash: +5, msg: '中環政總宣布開明新政！香港市民支持度大增！' },
-      { label: '🦁 西貢莊園休整', landmark: HK_LANDMARKS.saikung, pop: +2, gov: +2, cash: +2, msg: '回到西貢海景別墅陪獅子曬太陽，身心完全恢復！' }
+      { label: '🎤 銅鑼灣巨星舞台', landmark: HK_LANDMARKS.causeway_bay, pop: +12, gov: -3, cash: +15, msg: '維港巨星舞台萬人合唱！全球巨星人氣飆升，進帳 HK$15 億！' },
+      { label: '🏛️ 中環特首政務會', landmark: HK_LANDMARKS.central_gov, pop: -2, gov: +14, cash: +5, msg: '中環政總宣布開明新政！香港市民支持度大增！' },
+      { label: '🦁 中環半山莊園休整', landmark: HK_LANDMARKS.mid_levels, pop: +2, gov: +2, cash: +2, msg: '回到中環半山別墅俯瞰維港、陪獅子曬太陽，身心完全恢復！' }
     ];
     const weekDays = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
     const weekPlan = [0, 1, 0, 1, 2, 0, 2];
@@ -456,7 +481,7 @@
       activeMission = scheduleTypes[weekPlan[currentDayIdx]];
       mapEngine.setNavBeacon(activeMission.landmark.pos, activeMission.landmark.color);
       sfx.play('doorLock', { volume: 0.85 });
-      showToast(`已設定導航目標：${activeMission.label}！可沿山路飛馳或用直升機空降`);
+      showToast(`已設定導航目標：${activeMission.label}！可沿中環半山盤山路飛馳或空降`);
     };
 
     // 5. GPS 雷達小地圖繪製
@@ -469,11 +494,11 @@
       mCtx.translate(85, 85);
       mCtx.rotate(heading);
 
-      const scale = 0.085;
+      const scale = 0.055;
       mCtx.strokeStyle = '#64748b';
-      mCtx.lineWidth = 4;
+      mCtx.lineWidth = 3.5;
       mCtx.beginPath();
-      for (let i = 0; i < SAMPLED_ROAD_POINTS.length; i += 4) {
+      for (let i = 0; i < SAMPLED_ROAD_POINTS.length; i += 6) {
         const rp = SAMPLED_ROAD_POINTS[i];
         const rx = (rp.x - playerCar.position.x) * scale;
         const rz = (rp.z - playerCar.position.z) * scale;
@@ -482,12 +507,12 @@
       }
       mCtx.stroke();
 
-      Object.values(HK_LANDMARKS).forEach((lm) => {
+      uniqueLandmarks.forEach((lm) => {
         const lx = (lm.pos.x - playerCar.position.x) * scale;
         const lz = (lm.pos.z - playerCar.position.z) * scale;
         mCtx.fillStyle = '#' + lm.color.toString(16).padStart(6, '0');
         mCtx.beginPath();
-        mCtx.arc(lx, lz, 4.2, 0, Math.PI * 2);
+        mCtx.arc(lx, lz, lm.id === 'mid_levels' ? 5.5 : 3.8, 0, Math.PI * 2);
         mCtx.fill();
       });
 
@@ -503,52 +528,40 @@
       mCtx.fill();
     }
 
-    // 6. 駕駛物理、鍵盤音效觸發與實心建築防穿牆循環
+    // 6. 載具物理操控
     const keys = {};
-    let velocity = 0, heading = Math.PI, camMode = 0, orbitAngle = 0;
-    let handbrakeEngaged = false;
-    let hornFlashTimer = 0;
+    let velocity = 0;
+    let heading = 0; // 初始車頭朝北 (-Z)，面向中環半山莊園大門出口
+    let camMode = 0;
+    const camNames = ['GTA 動態追尾', '電影環繞特寫', '高空俯視街區'];
+    let cinematicTimer = 0;
+    let orbitAngle = 0;
+    let wasTurbo = false;
+    let wasBraking = false;
 
     window.addEventListener('keydown', (e) => {
-      const firstPress = !keys[e.code];
-      keys[e.code] = true;
+      const k = e.key.toLowerCase();
+      keys[k] = true;
 
-      if (firstPress) {
-        if (e.code === 'KeyC') {
-          camMode = (camMode + 1) % 3;
-          document.getElementById('cam-label').textContent = ['GTA 動態追尾', '360° 巨星環繞特寫', '高空香港全景俯瞰'][camMode];
-          sfx.play('gearBtn', { volume: 0.8 });
-        }
-        if (e.code === 'KeyH') {
-          sfx.play('buzzer', { volume: 0.9, cooldownMs: 250 });
-          hornFlashTimer = 0.35;
-          showToast('📢 鳴笛示意！前方車輛與狗仔請讓道！');
-        }
-        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-          if (Math.abs(velocity) > 6) {
-            sfx.play('airBrakeOpen', { volume: 0.72, cooldownMs: 900 });
-          }
-        }
-        if (e.code === 'Space') {
-          if (!handbrakeEngaged) {
-            handbrakeEngaged = true;
-            sfx.play('handbrakeOn', { volume: 0.9, cooldownMs: 200 });
-          }
-        }
-        if ((e.code === 'KeyS' || e.code === 'ArrowDown') && velocity > 24) {
-          sfx.play('airBrakeOpen', { volume: 0.78, cooldownMs: 850 });
-        }
+      if (e.code === 'Space' && !e.repeat) {
+        sfx.play('handbrakeOn', { volume: 0.85, cooldownMs: 180 });
+      }
+      if (k === 'h' && !e.repeat) {
+        sfx.play('buzzer', { volume: 0.9, cooldownMs: 250 });
+        showToast('📯 嘟嘟——！路人紛紛向巨星特首 FLYLE 揮手致意！');
+      }
+      if (k === 'c' && !e.repeat) {
+        camMode = (camMode + 1) % 3;
+        document.getElementById('cam-label').textContent = camNames[camMode];
+        sfx.play('gearBtn', { volume: 0.8, cooldownMs: 150 });
       }
     });
-
     window.addEventListener('keyup', (e) => {
-      keys[e.code] = false;
-      if (e.code === 'Space' && handbrakeEngaged) {
-        handbrakeEngaged = false;
-        sfx.play('handbrakeOff', { volume: 0.85, cooldownMs: 200 });
+      keys[e.key.toLowerCase()] = false;
+      if (e.code === 'Space') {
+        sfx.play('handbrakeOff', { volume: 0.75, cooldownMs: 180 });
       }
     });
-
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
@@ -556,80 +569,62 @@
     });
 
     const clock = new THREE.Clock();
+
     function animate() {
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
 
       const grip = mapEngine.getRoadGripMultiplier();
-      const isTurbo = keys['ShiftLeft'] || keys['ShiftRight'];
-      const isBraking = keys['KeyS'] || keys['ArrowDown'] || handbrakeEngaged;
-      const maxSpeed = isTurbo ? 78 : 44;
-      const accel = (isTurbo ? 52 : 28) * grip;
+      const turbo = keys['shift'];
+      const accelInput = (keys['w'] || keys['arrowup'] ? 1 : 0) - (keys['s'] || keys['arrowdown'] ? 1 : 0);
+      const steerInput = (keys['a'] || keys['arrowleft'] ? 1 : 0) - (keys['d'] || keys['arrowright'] ? 1 : 0);
+      const handbrake = keys[' '];
 
-      if (handbrakeEngaged) {
-        velocity *= Math.pow(0.06, dt); // 手煞車強力減速與甩尾鎖輪
-      } else if (keys['KeyW'] || keys['ArrowUp']) {
-        velocity += accel * dt;
-      } else if (keys['KeyS'] || keys['ArrowDown']) {
-        velocity -= 36 * grip * dt;
+      if (turbo && accelInput > 0 && !wasTurbo) {
+        sfx.play('airBrakeOpen', { volume: 0.72, cooldownMs: 1200 });
+      }
+      wasTurbo = !!(turbo && accelInput > 0);
+
+      const brakingNow = (accelInput < 0 && velocity > 16);
+      if (brakingNow && !wasBraking) {
+        sfx.play('airBrakeOpen', { volume: 0.65, cooldownMs: 1400 });
+      }
+      wasBraking = brakingNow;
+
+      const maxSpeed = turbo ? 78 : 52;
+      const accelForce = (turbo ? 54 : 34) * grip;
+
+      if (accelInput !== 0) {
+        velocity += accelInput * accelForce * dt;
       } else {
-        velocity *= Math.pow(0.22 / grip, dt);
+        velocity *= Math.pow(0.24, dt);
+      }
+      if (handbrake) velocity *= Math.pow(0.03, dt);
+      velocity = THREE.MathUtils.clamp(velocity, -20, maxSpeed);
+
+      if (Math.abs(velocity) > 0.35) {
+        const turnRate = (handbrake ? 2.85 : 2.05) * (0.65 + 0.35 * grip);
+        heading += steerInput * turnRate * dt * Math.sign(velocity);
       }
 
-      velocity = Math.max(-18, Math.min(maxSpeed, velocity));
+      playerCar.position.x -= Math.sin(heading) * velocity * dt;
+      playerCar.position.z -= Math.cos(heading) * velocity * dt;
 
-      // 煞車尾燈亮起
-      tailMat.color.setHex(isBraking ? 0xff9999 : 0xd90429);
-
-      // 鳴笛時頭燈閃爍遠光
-      if (hornFlashTimer > 0) {
-        hornFlashTimer -= dt;
-        spotLight.intensity = 18;
-        headLampMat.color.setHex(0xfff066);
-      } else {
-        spotLight.intensity = 6.5;
-        headLampMat.color.setHex(0xffffff);
-      }
-
-      if (Math.abs(velocity) > 0.4) {
-        const dir = velocity >= 0 ? 1 : -1;
-        // 按住 Space 手煞車時轉向靈敏度提升，可在飛鵝山髮夾彎甩尾
-        const turnRate = (handbrakeEngaged ? 2.85 : 2.05) * grip;
-        if (keys['KeyA'] || keys['ArrowLeft']) heading += turnRate * dir * dt;
-        if (keys['KeyD'] || keys['ArrowRight']) heading -= turnRate * dir * dt;
-      }
-
-      // 4 次物理子步進 + 實心建築物防穿牆碰撞
-      const subSteps = 4;
-      const subDt = dt / subSteps;
-      let hitWall = false;
-
-      for (let s = 0; s < subSteps; s++) {
-        playerCar.position.x -= Math.sin(heading) * velocity * subDt;
-        playerCar.position.z -= Math.cos(heading) * velocity * subDt;
-
-        if (mapEngine.resolveCarCollision(playerCar.position, heading, 1.55)) {
-          hitWall = true;
-        }
-      }
-
+      const hitWall = mapEngine.resolveCarCollision(playerCar.position, heading, 1.55);
       if (hitWall) {
         if (Math.abs(velocity) > 10) {
-          sfx.play('buzzer', { volume: 0.65, cooldownMs: 700 });
+          sfx.play('buzzer', { volume: 0.45, cooldownMs: 700, restart: false });
         }
-        velocity *= 0.72;
+        velocity *= 0.65;
       }
 
-      // 貼合西貢山路與地面高程
       const groundY = mapEngine.getGroundHeight(playerCar.position.x, playerCar.position.z);
       playerCar.position.y = THREE.MathUtils.lerp(playerCar.position.y, groundY, 1 - Math.exp(-16 * dt));
       playerCar.rotation.y = heading;
 
-      // 車輪轉動與獅子呼吸律動
       wheels.forEach((w) => { w.rotation.x -= velocity * dt * 2.4; });
       lion.position.y = Math.sin(clock.elapsedTime * 4) * 0.03;
 
-      // 任務抵達檢測（播放港式叮咚報站音效 + 資金人氣入帳音效）
       if (activeMission) {
         const d = Math.hypot(playerCar.position.x - activeMission.landmark.pos.x, playerCar.position.z - activeMission.landmark.pos.z);
         if (d < 36) {
@@ -655,15 +650,13 @@
         }
       }
 
-      // 更新左側狀態與海拔顯示
-      const distKT = (Math.hypot(playerCar.position.x - HK_LANDMARKS.kaitak.pos.x, playerCar.position.z - HK_LANDMARKS.kaitak.pos.z) / 1000).toFixed(2);
-      const distCT = (Math.hypot(playerCar.position.x - HK_LANDMARKS.central.pos.x, playerCar.position.z - HK_LANDMARKS.central.pos.z) / 1000).toFixed(2);
+      const distHome = (Math.hypot(playerCar.position.x - HK_LANDMARKS.mid_levels.pos.x, playerCar.position.z - HK_LANDMARKS.mid_levels.pos.z) / 1000).toFixed(2);
+      const distCT = (Math.hypot(playerCar.position.x - HK_LANDMARKS.central_gov.pos.x, playerCar.position.z - HK_LANDMARKS.central_gov.pos.z) / 1000).toFixed(2);
       document.getElementById('gps-readout').innerHTML =
-        `🏔️ 海拔：<strong>${Math.round(playerCar.position.y)}m</strong> ｜ 距啟德：<strong>${distKT} km</strong><br/>` +
+        `🏔️ 海拔：<strong>${Math.round(playerCar.position.y)}m</strong> ｜ 距半山府邸：<strong>${distHome} km</strong><br/>` +
         `🏛️ 距中環政總：<strong>${distCT} km</strong>`;
       document.getElementById('speed-display').textContent = `${Math.round(Math.abs(velocity) * 3.6)} km/h`;
 
-      // 動態攝影機運鏡
       const desiredCam = new THREE.Vector3();
       const lookTarget = playerCar.position.clone().add(new THREE.Vector3(0, 2.0, 0));
 
@@ -689,13 +682,12 @@
       camera.position.lerp(desiredCam, 1 - Math.exp(-8.5 * dt));
       camera.lookAt(lookTarget);
 
-      // 更新地圖交通車流與天氣粒子
       mapEngine.update(dt, playerCar.position);
       renderMinimap();
       renderer.render(scene, camera);
     }
 
-    showToast('歡迎回到西貢頂級海景莊園！按 H 可鳴笛、Space 可拉手煞甩尾！');
+    showToast('歡迎回到 FLYLE 的中環半山頂級莊園！駛出大門即可俯衝中環與維港！');
     animate();
   </script>
 </body>
