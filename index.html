@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FLYLE：巨星特首 — 3A 程式化香港開放世界</title>
+  <title>FLYLE：巨星特首 — HK Island OMSI 街景整合版</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
     body { overflow: hidden; background: #070b14; font-family: "PingFang TC", "Microsoft JhengHei", sans-serif; color: #fff; }
@@ -291,7 +291,7 @@
     renderer.toneMappingExposure = 1.15;
     container.appendChild(renderer.domElement);
 
-    // 2. 初始化香港島 1:1 3D 地圖與天氣引擎
+    // 2. 初始化香港島 OMSI 地形、道路、街景物件與天氣引擎
     const mapEngine = new HKMapEngine(scene, camera, renderer);
 
     // 3. 主角 FLYLE 的精細開篷超跑 ＋ 寵物獅子（出生於中環半山頂級莊園）

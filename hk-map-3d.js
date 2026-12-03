@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HK_ISLAND_DATA, HK_ISLAND_ROAD_SEGMENTS, sampleTerrain } from './hk-island-compiled.js';
+import { HK_ISLAND_OBJECTS, HK_ISLAND_OBJECT_PATHS, HK_ISLAND_OBJECT_RECORD_SIZE, HK_ISLAND_OBJECT_COUNT } from './hk-island-street-scene.js';
 
 // ============================================================================
 // 1. 香港島地標座標資料庫（中環半山莊園及港島公共運輸交匯處）
@@ -430,6 +431,7 @@ export class HKMapEngine {
     this._setupLightingAndWeather();
     this._buildHKIslandTerrainAndHarbour();
     this._buildRealRoadNetwork();
+    this._buildOMSIStreetScene();
     this._buildMidLevelsLuxuryEstate();
     this._buildAllTerminusesAndDistricts();
     this._spawnHKBusAndTaxiTraffic();
@@ -793,6 +795,315 @@ export class HKMapEngine {
     this.scene.add(sea);
   }
 
+
+  // --------------------------------------------------------------------------
+  // 3A. OMSI HK Island 街景物件還原
+  //     地圖 ZIP 內有 10,804 個物件位置，但沒有外部 .sco/.o3d 模型。
+  //     因此按原物件座標、名稱及朝向建立輕量 Three.js 替代模型。
+  // --------------------------------------------------------------------------
+  _buildOMSIStreetScene() {
+    const records = HK_ISLAND_OBJECTS;
+    const paths = HK_ISLAND_OBJECT_PATHS;
+    const stride = HK_ISLAND_OBJECT_RECORD_SIZE;
+    const buckets = Array.from({ length: 13 }, () => []);
+    const buildingPositions = [];
+
+    const groundAt = (x, z, rawY) => {
+      const terrain = sampleTerrain(x, z);
+      const ground = terrain.land ? terrain.height : -5;
+      // 一般物件的 Y 是小幅地面偏移；橋墩、架空道路和坡地交通物件
+      // 會直接記錄絕對高程（例如 -24m 橋墩、66m 山坡道路）。
+      if (Number.isFinite(rawY) && Math.abs(rawY) > 10) return rawY;
+      return ground + (Number.isFinite(rawY) ? rawY : 0);
+    };
+
+    for (let i = 0; i < records.length; i += stride) {
+      const x = records[i];
+      const z = records[i + 1];
+      const rawY = records[i + 2];
+      const heading = records[i + 3];
+      const type = records[i + 4] | 0;
+      const path = paths[records[i + 5] | 0] || '';
+      if (!Number.isFinite(x) || !Number.isFinite(z) || type < 0 || type >= buckets.length) continue;
+      const y = groundAt(x, z, rawY);
+      const item = { x, y, z, yaw: -heading * Math.PI / 180, path };
+      buckets[type].push(item);
+      if (type === 0) buildingPositions.push({ x, z });
+    }
+
+    const addInstances = (geometry, material, items, transform, colorForItem = null) => {
+      if (!items.length) return null;
+      const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        transform(item, dummy, i);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        if (colorForItem) mesh.setColorAt(i, colorForItem(item, i));
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      this.scene.add(mesh);
+      return mesh;
+    };
+
+    // 原地圖有明確建築物放置點。按模型名稱推定外形尺度，位置及旋轉保留原圖。
+    const hashText = (text) => {
+      let h = 2166136261;
+      for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+      return h >>> 0;
+    };
+    const getBuildingShape = (path) => {
+      const p = path.toLowerCase();
+      const seed = hashText(path);
+      const rand = (n) => ((seed >>> (n % 24)) & 255) / 255;
+      if (p.includes('central plaza')) return [58, 340, 52, 0];
+      if (p.includes('one island east')) return [54, 285, 48, 0];
+      if (p.includes('hkcec')) return [118, 42, 92, 0];
+      if (p.includes('grand promenade')) return [88, 178, 62, 2];
+      if (p.includes('jumbo_building')) return [55, 26, 42, 2];
+      if (p.includes('lei_tung_commercial')) return [52, 34, 38, 2];
+      if (p.includes('lt_y') || p.includes('alce_') || p.includes('isr.sco') || p.includes('estates_')) {
+        return [34 + rand(3) * 18, 105 + rand(7) * 92, 30 + rand(11) * 16, 2];
+      }
+      if (p.includes('old_building')) return [22 + rand(3) * 12, 22 + rand(7) * 20, 18 + rand(11) * 12, 2];
+      if (p.includes('kowloonmtr')) return [52, 24, 38, 0];
+      if (p.includes('firestation')) return [48, 18, 35, 2];
+      if (p.includes('chaiwanstation') || p.includes('sswchaiwanbuild') || p.includes('chaiwanbuild')) return [48, 115, 42, 2];
+      if (p.includes('station')) return [48, 32, 34, 0];
+      if (p.includes('commercial') || p.includes('shopping')) return [42 + rand(3) * 18, 45 + rand(7) * 40, 34 + rand(11) * 18, 0];
+      return [28 + rand(3) * 22, 58 + rand(7) * 95, 26 + rand(11) * 20, p.includes('building') ? 0 : 2];
+    };
+
+    for (const item of buckets[0]) {
+      const [w, h, d, materialIndex] = getBuildingShape(item.path);
+      const baseY = item.y;
+      this.createSolidBuilding(w, h, d, item.x, baseY, item.z, materialIndex, true);
+
+      const p = item.path.toLowerCase();
+      let label = '';
+      if (p.includes('central plaza')) label = 'CENTRAL PLAZA';
+      else if (p.includes('one island east')) label = 'ONE ISLAND EAST';
+      else if (p.includes('hkcec')) label = 'HKCEC';
+      else if (p.includes('grand promenade')) label = 'GRAND PROMENADE';
+      else if (p.includes('lei_tung_commercial')) label = 'LEI TUNG';
+      else if (p.includes('jumbo_building')) label = 'JUMBO';
+      if (label) this.addNeonSign(label, item.x, baseY + Math.min(h * 0.58, 54), item.z + d * 0.5 + 0.8, item.yaw, '#102a43', '#ffd166');
+    }
+    this._omsiBuildingPositions = buildingPositions;
+
+    // 樹木：兩層 InstancedMesh（樹幹及樹冠），保留原圖 2,118 個種植位置。
+    const trees = buckets[1];
+    const treeTrunkGeo = new THREE.CylinderGeometry(0.22, 0.36, 1, 7);
+    const treeCrownGeo = new THREE.SphereGeometry(1, 8, 6);
+    const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.95 });
+    const treeCrownMat = new THREE.MeshStandardMaterial({ color: 0x31734a, roughness: 0.92 });
+    const treeHeight = (p) => /small/i.test(p) ? 5.4 : /large/i.test(p) ? 12.4 : 9.0;
+    addInstances(treeTrunkGeo, treeTrunkMat, trees, (o, d) => {
+      const h = treeHeight(o.path);
+      d.position.set(o.x, o.y + h * 0.34, o.z);
+      d.rotation.y = o.yaw;
+      d.scale.set(0.85, h * 0.68, 0.85);
+    });
+    addInstances(treeCrownGeo, treeCrownMat, trees, (o, d) => {
+      const h = treeHeight(o.path);
+      const radius = /small/i.test(o.path) ? 1.65 : /large/i.test(o.path) ? 3.4 : 2.55;
+      d.position.set(o.x, o.y + h * 0.78, o.z);
+      d.scale.set(radius, radius * 1.12, radius);
+    }, (o, i) => new THREE.Color().setHSL(0.29 + (i % 7) * 0.006, 0.38, 0.30 + (i % 5) * 0.018));
+
+    // 街燈與一般燈柱。
+    const lampPoleGeo = new THREE.CylinderGeometry(0.10, 0.17, 1, 6);
+    const lampHeadGeo = new THREE.BoxGeometry(1.15, 0.18, 0.34);
+    const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x59636e, metalness: 0.65, roughness: 0.48 });
+    const lampHeadMat = new THREE.MeshStandardMaterial({ color: 0xffe3a0, emissive: 0xffbd59, emissiveIntensity: 0.35 });
+    addInstances(lampPoleGeo, lampPoleMat, buckets[2], (o, d) => {
+      d.position.set(o.x, o.y + 3.25, o.z); d.rotation.y = o.yaw; d.scale.set(1, 6.5, 1);
+    });
+    addInstances(lampHeadGeo, lampHeadMat, buckets[2], (o, d) => {
+      d.position.set(o.x + Math.sin(o.yaw) * 0.72, o.y + 6.45, o.z + Math.cos(o.yaw) * 0.72);
+      d.rotation.y = o.yaw; d.scale.set(1, 1, 1);
+    });
+
+    // 巴士站：有遮蓋棚的保留棚頂與玻璃側板；其他站位以站牌表示。
+    const shelters = buckets[3];
+    const shelterRoofGeo = new THREE.BoxGeometry(4.7, 0.22, 1.85);
+    const shelterPostGeo = new THREE.BoxGeometry(0.12, 2.45, 0.12);
+    const shelterGlassGeo = new THREE.BoxGeometry(4.35, 1.72, 0.07);
+    const shelterRoofMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.38, roughness: 0.4 });
+    const shelterPostMat = new THREE.MeshStandardMaterial({ color: 0x7b8794, metalness: 0.6, roughness: 0.35 });
+    const shelterGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x9bd2e6, transparent: true, opacity: 0.32, roughness: 0.12, metalness: 0.05 });
+    addInstances(shelterRoofGeo, shelterRoofMat, shelters, (o, d) => {
+      d.position.set(o.x, o.y + 2.72, o.z); d.rotation.y = o.yaw;
+    });
+    const shelterPosts = [];
+    const shelterPanels = [];
+    for (const o of shelters) {
+      for (const side of [-1, 1]) shelterPosts.push({ ...o, px: side * 2.15 });
+      shelterPanels.push(o);
+    }
+    addInstances(shelterPostGeo, shelterPostMat, shelterPosts, (o, d) => {
+      const c = Math.cos(o.yaw), s = Math.sin(o.yaw);
+      d.position.set(o.x + c * o.px, o.y + 1.25, o.z - s * o.px); d.rotation.y = o.yaw;
+    });
+    addInstances(shelterGlassGeo, shelterGlassMat, shelterPanels, (o, d) => {
+      d.position.set(o.x - Math.sin(o.yaw) * 0.84, o.y + 1.35, o.z - Math.cos(o.yaw) * 0.84);
+      d.rotation.y = o.yaw;
+    });
+
+    const stopSigns = buckets[4];
+    const stopPoleGeo = new THREE.CylinderGeometry(0.055, 0.075, 2.9, 6);
+    const stopBoardGeo = new THREE.BoxGeometry(0.72, 0.92, 0.1);
+    const stopPoleMat = new THREE.MeshStandardMaterial({ color: 0x68727e, metalness: 0.5, roughness: 0.55 });
+    const stopBoardMat = new THREE.MeshStandardMaterial({ color: 0x123c69, roughness: 0.5, emissive: 0x06213c, emissiveIntensity: 0.2 });
+    addInstances(stopPoleGeo, stopPoleMat, stopSigns, (o, d) => {
+      d.position.set(o.x, o.y + 1.45, o.z); d.rotation.y = o.yaw;
+    });
+    addInstances(stopBoardGeo, stopBoardMat, stopSigns, (o, d) => {
+      d.position.set(o.x, o.y + 2.55, o.z); d.rotation.y = o.yaw;
+    });
+
+    // 行人替代模型：原位置上的簡化人物輪廓。
+    const people = buckets[5];
+    const personBodyGeo = new THREE.CylinderGeometry(0.20, 0.24, 1.05, 7);
+    const personHeadGeo = new THREE.SphereGeometry(0.16, 8, 6);
+    const personBodyMat = new THREE.MeshStandardMaterial({ color: 0x446b8c, roughness: 0.8 });
+    const personHeadMat = new THREE.MeshStandardMaterial({ color: 0xd7ad87, roughness: 0.9 });
+    addInstances(personBodyGeo, personBodyMat, people, (o, d) => {
+      d.position.set(o.x, o.y + 0.82, o.z); d.rotation.y = o.yaw;
+    }, (o, i) => new THREE.Color().setHSL((i % 9) / 40 + 0.52, 0.45, 0.42));
+    addInstances(personHeadGeo, personHeadMat, people, (o, d) => {
+      d.position.set(o.x, o.y + 1.47, o.z); d.scale.set(1, 1.12, 1);
+    });
+
+    // 地圖中原有的車輛／路口車流位置，以低面數私家車代替原缺失模型。
+    const cars = buckets[6];
+    const carBodyGeo = new THREE.BoxGeometry(1, 1, 1);
+    const carRoofGeo = new THREE.BoxGeometry(1, 1, 1);
+    const carBodyMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.32, roughness: 0.4 });
+    const carRoofMat = new THREE.MeshStandardMaterial({ color: 0x9db8c9, metalness: 0.22, roughness: 0.25 });
+    addInstances(carBodyGeo, carBodyMat, cars, (o, d) => {
+      const isBus = /gx7767|m3 obj|coach2/i.test(o.path);
+      const isVan = /coaster|parked_van/i.test(o.path);
+      const width = isBus ? 2.55 : isVan ? 2.15 : 2.05;
+      const height = isBus ? 3.55 : isVan ? 2.25 : 1.02;
+      const length = isBus ? 11.8 : isVan ? 6.7 : 4.35;
+      d.position.set(o.x, o.y + height * 0.5, o.z); d.rotation.y = o.yaw; d.scale.set(width, height, length);
+    }, (o, i) => {
+      const colors = [0xb91c1c, 0xe5e7eb, 0x1d4ed8, 0x222831, 0xf8fafc, 0x9ca3af, 0xd97706];
+      return new THREE.Color(colors[i % colors.length]);
+    });
+    addInstances(carRoofGeo, carRoofMat, cars, (o, d) => {
+      const isBus = /gx7767|m3 obj|coach2/i.test(o.path);
+      const isVan = /coaster|parked_van/i.test(o.path);
+      if (isBus) {
+        d.position.set(o.x, o.y + 2.78, o.z); d.rotation.y = o.yaw; d.scale.set(2.32, 1.42, 10.8);
+      } else if (isVan) {
+        d.position.set(o.x, o.y + 1.75, o.z - 0.15); d.rotation.y = o.yaw; d.scale.set(1.85, 0.85, 4.1);
+      } else {
+        d.position.set(o.x, o.y + 1.32, o.z - 0.18); d.rotation.y = o.yaw; d.scale.set(1.58, 0.55, 2.1);
+      }
+    });
+
+    // 交通燈柱與燈箱。
+    const signals = buckets[7];
+    const signalPoleGeo = new THREE.CylinderGeometry(0.08, 0.12, 4.2, 6);
+    const signalBoxGeo = new THREE.BoxGeometry(0.38, 1.02, 0.3);
+    const signalPoleMat = new THREE.MeshStandardMaterial({ color: 0x263238, metalness: 0.55, roughness: 0.48 });
+    const signalBoxMat = new THREE.MeshStandardMaterial({ color: 0x171b20, roughness: 0.4 });
+    addInstances(signalPoleGeo, signalPoleMat, signals, (o, d) => {
+      d.position.set(o.x, o.y + 2.1, o.z); d.rotation.y = o.yaw;
+    });
+    addInstances(signalBoxGeo, signalBoxMat, signals, (o, d) => {
+      d.position.set(o.x + Math.sin(o.yaw) * 0.28, o.y + 3.55, o.z + Math.cos(o.yaw) * 0.28); d.rotation.y = o.yaw;
+    });
+
+    // 高架橋橋墩、路樁及行人安全島設施。
+    const piers = buckets[8];
+    const pierGeo = new THREE.BoxGeometry(2.4, 1, 2.4);
+    const pierMat = new THREE.MeshStandardMaterial({ color: 0x8b9299, roughness: 0.88 });
+    addInstances(pierGeo, pierMat, piers, (o, d) => {
+      const height = Math.max(18, Math.abs(o.y) + 6);
+      d.position.set(o.x, o.y + height * 0.5, o.z); d.scale.set(1, height, 1); d.rotation.y = o.yaw;
+    });
+    const bollards = buckets[9];
+    const bollardGeo = new THREE.CylinderGeometry(0.18, 0.22, 0.92, 8);
+    const bollardMat = new THREE.MeshStandardMaterial({ color: 0xf4b942, roughness: 0.58 });
+    addInstances(bollardGeo, bollardMat, bollards, (o, d) => {
+      d.position.set(o.x, o.y + 0.46, o.z); d.rotation.y = o.yaw;
+    });
+
+    // 交通標誌、指示牌和一般燈柱。
+    const signs = buckets[10];
+    const signPoles = signs.filter(o => !/(surfmark|ground_|routearrow)/i.test(o.path));
+    const signBoards = signs.filter(o => !/(surfmark|ground_|routearrow)/i.test(o.path));
+    const roadMarkings = signs.filter(o => /(surfmark|ground_|routearrow)/i.test(o.path));
+    const markingGeo = new THREE.BoxGeometry(1, 0.035, 0.42);
+    const markingMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.92 });
+    addInstances(markingGeo, markingMat, roadMarkings, (o, d) => {
+      d.position.set(o.x, o.y + 0.055, o.z); d.rotation.y = o.yaw;
+      const isArrow = /routearrow/i.test(o.path);
+      d.scale.set(isArrow ? 2.4 : 3.2, 1, isArrow ? 1.8 : 1);
+    });
+    const signPoleGeo = new THREE.CylinderGeometry(0.055, 0.075, 3.8, 6);
+    const signBoardGeo = new THREE.BoxGeometry(1.05, 0.82, 0.12);
+    const signPoleMat = new THREE.MeshStandardMaterial({ color: 0x737e88, metalness: 0.5, roughness: 0.48 });
+    const signBoardMat = new THREE.MeshStandardMaterial({ color: 0xe7e2d3, roughness: 0.68 });
+    addInstances(signPoleGeo, signPoleMat, signPoles, (o, d) => {
+      d.position.set(o.x, o.y + 1.9, o.z); d.rotation.y = o.yaw;
+    });
+    addInstances(signBoardGeo, signBoardMat, signBoards, (o, d) => {
+      d.position.set(o.x, o.y + 3.25, o.z); d.rotation.y = o.yaw;
+    });
+    const genericPoles = buckets[11];
+    const genericPoleGeo = new THREE.CylinderGeometry(0.075, 0.11, 5.1, 6);
+    const genericPoleMat = new THREE.MeshStandardMaterial({ color: 0x69737d, metalness: 0.55, roughness: 0.55 });
+    addInstances(genericPoleGeo, genericPoleMat, genericPoles, (o, d) => {
+      d.position.set(o.x, o.y + 2.55, o.z); d.rotation.y = o.yaw;
+    });
+
+    // 其他地圖物件（柱體、停車場設施、端牆）以低面數混凝土構件呈現。
+    const misc = buckets[12].filter(o => !/(forest_backdrop|entrypoint_bus|ground_left|ground_right)/i.test(o.path));
+    const miscGeo = new THREE.BoxGeometry(1, 1, 1);
+    const miscMat = new THREE.MeshStandardMaterial({ color: 0x858b8f, roughness: 0.9 });
+    addInstances(miscGeo, miscMat, misc, (o, d) => {
+      const p = o.path.toLowerCase();
+      if (/midc_end|midb_end|midb_1m_end/.test(p)) {
+        d.position.set(o.x, o.y + 4.2, o.z); d.scale.set(16, 8.4, 2.8);
+      } else if (/column_b_grey/.test(p)) {
+        d.position.set(o.x, o.y + 4.5, o.z); d.scale.set(1.3, 9, 1.3);
+      } else if (/noisebarrier/.test(p)) {
+        d.position.set(o.x, o.y + 1.8, o.z); d.scale.set(10, 3.6, 0.45);
+      } else if (/car_park/.test(p)) {
+        d.position.set(o.x, o.y + 0.12, o.z); d.scale.set(22, 0.24, 15);
+      } else {
+        d.position.set(o.x, o.y + 1.2, o.z); d.scale.set(2.2, 2.4, 1.6);
+      }
+      d.rotation.y = o.yaw;
+    });
+
+    this.streetSceneStats = {
+      sourceObjects: HK_ISLAND_OBJECT_COUNT,
+      buildings: buckets[0].length,
+      trees: trees.length,
+      lamps: buckets[2].length,
+      busShelters: shelters.length,
+      busStopMarkers: stopSigns.length,
+      people: people.length,
+      vehicles: cars.length,
+      trafficSignals: signals.length,
+      bridgePiers: piers.length,
+      bollards: bollards.length,
+      signs: signs.length,
+      poles: genericPoles.length,
+      miscellaneous: misc.length
+    };
+  }
+
   // --------------------------------------------------------------------------
   // 3. 建構中環半山盤山公路、港島北岸走廊與南區幹線道路網
   // --------------------------------------------------------------------------
@@ -942,6 +1253,11 @@ export class HKMapEngine {
       this.scene.add(canopy);
 
       this.addNeonSign(lm.name.split('（')[0].split('公共')[0], x + 22, y + 7.2, z + 6.2, 0, '#0f172a', '#ffd54f');
+
+      const hasSourceBuildings = this._omsiBuildingPositions && this._omsiBuildingPositions.some(
+        (bp) => Math.hypot(bp.x - x, bp.z - z) < 260
+      );
+      if (hasSourceBuildings) return;
 
       for (let b = 0; b < 8; b++) {
         const angle = (b / 8) * Math.PI * 2 + idx * 0.35;
