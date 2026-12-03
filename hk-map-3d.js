@@ -1,10 +1,29 @@
 import * as THREE from 'three';
 
 // ============================================================================
-// 1. 香港島 1:1 比例真實地標座標資料庫 (編譯自 HK Island V 2.6 global.cfg)
-//    座標系：+X = 東, +Y = 海拔高度 (m), -Z = 北 / +Z = 南
+// 1. 香港島 1:1 比例真實地標座標資料庫 (中環半山莊園 + 18 個港島真實總站)
+//    座標系：+X = 東, +Y = 海拔高度 (m), -Z = 北 (維多利亞港方向) / +Z = 南
 // ============================================================================
 export const HK_LANDMARKS = {
+  // FLYLE 的新家：中環半山頂級莊園 (干德道／羅便臣道半山高地，海拔 58m)
+  mid_levels: {
+    id: 'mid_levels',
+    name: '中環半山頂級莊園（FLYLE 府邸）',
+    enName: 'Mid-Levels Luxury Estate',
+    district: '中西區（半山）',
+    routes: ['私人府邸', '12', '12M', '13'],
+    pos: new THREE.Vector3(-4680.0, 58.5, 738.0),
+    color: 0xffd54f
+  },
+  central_gov: {
+    id: 'central_gov',
+    name: '中環政府總部（開明特首）',
+    enName: 'Central Government Complex',
+    district: '中西區（金鐘／中環）',
+    routes: ['特首辦', '2X', '8', '8P'],
+    pos: new THREE.Vector3(-4580.0, 0.5, -260.0),
+    color: 0x00e5ff
+  },
   wanchai_north: {
     id: 'wanchai_north',
     name: '灣仔北公共運輸交匯處 (A站台)',
@@ -12,7 +31,7 @@ export const HK_LANDMARKS = {
     district: '灣仔區',
     routes: ['2X', '8', '8P'],
     pos: new THREE.Vector3(-4394.2, 0.5, -244.3),
-    color: 0x00e5ff
+    color: 0x38bdf8
   },
   wanchai_north_b: {
     id: 'wanchai_north_b',
@@ -21,7 +40,7 @@ export const HK_LANDMARKS = {
     district: '灣仔區',
     routes: ['2X', '8', '8P'],
     pos: new THREE.Vector3(-4360.8, 0.5, -256.8),
-    color: 0x38bdf8
+    color: 0x0ea5e9
   },
   causeway_bay: {
     id: 'causeway_bay',
@@ -57,7 +76,7 @@ export const HK_LANDMARKS = {
     district: '東區',
     routes: ['2X', '82', '85'],
     pos: new THREE.Vector3(443.4, 0.5, -421.8),
-    color: 0xffd54f
+    color: 0xfde047
   },
   shau_kei_wan: {
     id: 'shau_kei_wan',
@@ -169,15 +188,15 @@ export const HK_LANDMARKS = {
   }
 };
 
-// 兼容舊版別名（防止舊 UI 參照鍵名時發生 undefined）
-HK_LANDMARKS.saikung = HK_LANDMARKS.sai_wan_ho;
+// 兼容別名
+HK_LANDMARKS.home = HK_LANDMARKS.mid_levels;
+HK_LANDMARKS.saikung = HK_LANDMARKS.mid_levels;
 HK_LANDMARKS.mountain = HK_LANDMARKS.lei_tung;
 HK_LANDMARKS.kaitak = HK_LANDMARKS.causeway_bay;
-HK_LANDMARKS.central = HK_LANDMARKS.wanchai_north;
-HK_LANDMARKS.tst = HK_LANDMARKS.north_point;
+HK_LANDMARKS.central = HK_LANDMARKS.central_gov;
 
 // ============================================================================
-// 2. 程序化高畫質貼圖工廠 (玻璃幕牆、港式公屋／唐樓、霓虹招牌、停機坪)
+// 2. 程序化高畫質貼圖工廠
 // ============================================================================
 function createBuildingTexture(style = 'office', seed = 1) {
   const canvas = document.createElement('canvas');
@@ -217,7 +236,6 @@ function createBuildingTexture(style = 'office', seed = 1) {
       ctx.beginPath(); ctx.moveTo(c * cw, 0); ctx.lineTo(c * cw, 512); ctx.stroke();
     }
   } else {
-    // 港島經典住宅大廈（藍灣半島、杏花邨、太古城、利東邨、海怡半島立面）
     const baseColors = ['#3d405b', '#4a4e69', '#5c5470', '#354f52', '#495057', '#6c584c'];
     ctx.fillStyle = baseColors[seed % baseColors.length];
     ctx.fillRect(0, 0, 256, 512);
@@ -269,11 +287,48 @@ function createNeonSignTexture(text, bgColor, glowColor) {
   return tex;
 }
 
+function createHelipadTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#1e2430';
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = '#ffd54f';
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  ctx.arc(128, 128, 108, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 130px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('H', 128, 134);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 // ============================================================================
-// 3. 香港島真實主幹道路網樣條 (編譯自 HK Island.zip 239 區塊真實路網)
+// 3. 香港島真實主幹道路網 (中環半山盤山路 + 港島北岸走廊 + 南區幹線)
 // ============================================================================
-// 主幹線 A：港島北岸海濱走廊 (灣仔北 -> 銅鑼灣 -> 天后 -> 北角 -> 西灣河 -> 筲箕灣 -> 杏花邨 -> 柴灣 -> 小西灣藍灣半島)
+// 幹線 0：中環半山頂級莊園 (58m) -> 干德道／羅便臣道／花園道盤山路 -> 灣仔北／中環海濱 (0.5m)
+const MID_LEVELS_WAYPOINTS = [
+  new THREE.Vector3(-4680.0, 58.0, 720.0),   // 中環半山頂級莊園迴車處 (海拔 58m)
+  new THREE.Vector3(-4680.0, 58.0, 610.0),   // 莊園大門牌樓出口 (干德道半山段)
+  new THREE.Vector3(-4860.0, 46.0, 460.0),   // 羅便臣道／己連拿利髮夾彎
+  new THREE.Vector3(-4560.0, 32.0, 310.0),   // 花園道／堅尼地道半山腰下坡
+  new THREE.Vector3(-4240.0, 18.0, 140.0),   // 紅棉路／金鐘天橋段
+  new THREE.Vector3(-4394.2,  0.5, -244.3)   // 匯入灣仔北／中環海濱走廊 (0.5m)
+];
+
+// 幹線 A：港島北岸海濱走廊 (中環政總 -> 灣仔北 -> 銅鑼灣 -> 天后 -> 北角 -> 西灣河 -> 筲箕灣 -> 杏花邨 -> 柴灣 -> 小西灣藍灣半島)
 const NORTH_SHORE_WAYPOINTS = [
+  new THREE.Vector3(-4580.0, 0.5, -260.0),  // 中環政府總部
   new THREE.Vector3(-4394.2, 0.5, -244.3),  // 灣仔北公共運輸交匯處
   new THREE.Vector3(-3750.0, 0.5, -180.0),  // 告士打道／維園海濱
   new THREE.Vector3(-3055.0, 0.5, 194.6),   // 銅鑼灣（摩頓台）
@@ -291,9 +346,9 @@ const NORTH_SHORE_WAYPOINTS = [
   new THREE.Vector3(3109.6, 0.5, 1666.0)    // 小西灣（藍灣半島）
 ];
 
-// 主幹線 B：銅鑼灣 -> 香港仔隧道 -> 黃竹坑 -> 深灣 -> 香港仔 -> 鴨脷洲大橋 -> 利東邨(+50m) -> 海怡半島(+7m)
+// 幹線 B：銅鑼灣 -> 香港仔隧道 -> 黃竹坑 -> 深灣 -> 香港仔 -> 鴨脷洲大橋 -> 利東邨(+50m) -> 海怡半島(+7m)
 const SOUTH_ISLAND_WAYPOINTS = [
-  new THREE.Vector3(-3055.0, 0.5, 194.6),   // 銅鑼灣（摩頓台）出發
+  new THREE.Vector3(-3055.0, 0.5, 194.6),   // 銅鑼灣（摩頓台）
   new THREE.Vector3(-3320.0, 12.0, 1150.0), // 黃泥涌峽天橋南行
   new THREE.Vector3(-4050.0, 18.0, 2550.0), // 香港仔隧道貫穿山體段
   new THREE.Vector3(-4758.1, 0.5, 3869.3),  // 黃竹坑車廠
@@ -306,12 +361,14 @@ const SOUTH_ISLAND_WAYPOINTS = [
   new THREE.Vector3(-7256.4, 7.2, 4571.7)   // 海怡半島 PTI (+7m)
 ];
 
+const midLevelsCurve = new THREE.CatmullRomCurve3(MID_LEVELS_WAYPOINTS, false, 'catmullrom', 0.3);
 const northShoreCurve = new THREE.CatmullRomCurve3(NORTH_SHORE_WAYPOINTS, false, 'catmullrom', 0.3);
 const southIslandCurve = new THREE.CatmullRomCurve3(SOUTH_ISLAND_WAYPOINTS, false, 'catmullrom', 0.3);
 
+export const SAMPLED_MIDLEVELS_ROAD = midLevelsCurve.getSpacedPoints(260);
 export const SAMPLED_NORTH_ROAD = northShoreCurve.getSpacedPoints(800);
 export const SAMPLED_SOUTH_ROAD = southIslandCurve.getSpacedPoints(700);
-export const SAMPLED_ROAD_POINTS = [...SAMPLED_NORTH_ROAD, ...SAMPLED_SOUTH_ROAD];
+export const SAMPLED_ROAD_POINTS = [...SAMPLED_MIDLEVELS_ROAD, ...SAMPLED_NORTH_ROAD, ...SAMPLED_SOUTH_ROAD];
 
 // ============================================================================
 // 4. 香港島 1:1 3D 城市與天氣引擎 (HKMapEngine)
@@ -361,7 +418,8 @@ export class HKMapEngine {
     this._setupLightingAndWeather();
     this._buildHKIslandTerrainAndHarbour();
     this._buildRealRoadNetwork();
-    this._buildAll18TerminusesAndDistricts();
+    this._buildMidLevelsLuxuryEstate();
+    this._buildAllTerminusesAndDistricts();
     this._spawnHKBusAndTaxiTraffic();
 
     this.navBeacon = new THREE.Mesh(
@@ -488,10 +546,151 @@ export class HKMapEngine {
   }
 
   // --------------------------------------------------------------------------
-  // 1. 香港島真實海岸地形與維多利亞港／香港仔海峽水域 (TX ∈ [-26, 11], TY ∈ [-18, 5])
+  // 1. FLYLE 的新家：中環半山頂級莊園 (干德道半山高地，海拔 58m，俯瞰維多利亞港)
+  // --------------------------------------------------------------------------
+  _buildMidLevelsLuxuryEstate() {
+    const cx = -4680.0;
+    const cz = 720.0;
+    const baseY = 58.0;
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xeae4d7, roughness: 0.45, metalness: 0.1 });
+    const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x1f242d, roughness: 0.3, metalness: 0.7 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x8ecae6,
+      transparent: true,
+      opacity: 0.52,
+      roughness: 0.08,
+      metalness: 0.2,
+      emissive: 0xffd166,
+      emissiveIntensity: 0.38
+    });
+    const warmInteriorMat = new THREE.MeshBasicMaterial({ color: 0xffe599 });
+    const woodDeckMat = new THREE.MeshStandardMaterial({ color: 0x8d5b4c, roughness: 0.7 });
+    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.8 });
+
+    // 半山懸崖地基平台（從海平面抬升至海拔 58m）
+    const cliffBase = new THREE.Mesh(
+      new THREE.BoxGeometry(175, baseY + 1.0, 185),
+      new THREE.MeshStandardMaterial({ color: 0x2b593f, roughness: 0.88 })
+    );
+    cliffBase.position.set(cx, (baseY - 1.0) * 0.5, cz);
+    cliffBase.receiveShadow = true;
+    this.scene.add(cliffBase);
+
+    // 豪華大理石地面鋪裝與迴車道
+    const plaza = new THREE.Mesh(
+      new THREE.BoxGeometry(125, 0.3, 140),
+      new THREE.MeshStandardMaterial({ color: 0xd8d3c8, roughness: 0.6 })
+    );
+    plaza.position.set(cx, baseY + 0.05, cz);
+    plaza.receiveShadow = true;
+    this.scene.add(plaza);
+
+    // --- 三層現代主義半山玻璃主別墅 (位於莊園西側，正面朝北俯瞰維多利亞港) ---
+    const vx = cx - 34;
+    const vz = cz + 14;
+    this.createSolidBuilding(36, 6.5, 24, vx, baseY + 0.1, vz, 0, false);
+
+    const groundLobby = new THREE.Mesh(new THREE.BoxGeometry(38, 6.4, 26), glassMat);
+    groundLobby.position.set(vx, baseY + 3.3, vz);
+    this.scene.add(groundLobby);
+
+    const lobbyGlow = new THREE.Mesh(new THREE.BoxGeometry(32, 5.2, 20), warmInteriorMat);
+    lobbyGlow.position.set(vx, baseY + 3.0, vz);
+    this.scene.add(lobbyGlow);
+
+    // 二樓懸挑式白石＋全景落地玻璃主臥
+    const floor2Slab = new THREE.Mesh(new THREE.BoxGeometry(44, 0.9, 30), stoneMat);
+    floor2Slab.position.set(vx + 2, baseY + 6.8, vz);
+    this.scene.add(floor2Slab);
+
+    const floor2Glass = new THREE.Mesh(new THREE.BoxGeometry(34, 5.5, 22), glassMat);
+    floor2Glass.position.set(vx, baseY + 9.9, vz);
+    this.scene.add(floor2Glass);
+
+    const floor2Core = new THREE.Mesh(new THREE.BoxGeometry(28, 4.8, 18), warmInteriorMat);
+    floor2Core.position.set(vx, baseY + 9.7, vz);
+    this.scene.add(floor2Core);
+
+    // 三樓空中觀景露台與遮陽格柵
+    const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(40, 0.9, 26), stoneMat);
+    roofSlab.position.set(vx + 1, baseY + 13.0, vz);
+    this.scene.add(roofSlab);
+
+    for (let i = -16; i <= 16; i += 4) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 22), darkTrimMat);
+      beam.position.set(vx + 1 + i, baseY + 16.1, vz);
+      this.scene.add(beam);
+    }
+
+    // --- 俯瞰維多利亞港的無邊際懸挑泳池 (北側觀景露台) ---
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(34, 0.4, 20), woodDeckMat);
+    deck.position.set(vx + 2, baseY + 0.2, vz - 26);
+    this.scene.add(deck);
+
+    const poolWater = new THREE.Mesh(
+      new THREE.BoxGeometry(26, 0.5, 12),
+      new THREE.MeshStandardMaterial({ color: 0x00d4ff, emissive: 0x0077b6, emissiveIntensity: 0.65, roughness: 0.1 })
+    );
+    poolWater.position.set(vx + 2, baseY + 0.35, vz - 26);
+    this.scene.add(poolWater);
+
+    // --- 莊園私人停機坪 (東側平台，帶 H 標誌與導航地燈) ---
+    const hx = cx + 36;
+    const hz = cz + 18;
+    const helipadTex = createHelipadTexture();
+    const helipad = new THREE.Mesh(
+      new THREE.CylinderGeometry(14, 14.8, 0.8, 32),
+      new THREE.MeshStandardMaterial({ map: helipadTex, roughness: 0.5 })
+    );
+    helipad.position.set(hx, baseY + 0.4, hz);
+    this.scene.add(helipad);
+
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+      const padLight = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffb703 })
+      );
+      padLight.position.set(hx + Math.cos(a) * 13.4, baseY + 0.9, hz + Math.sin(a) * 13.4);
+      this.scene.add(padLight);
+    }
+
+    // --- 莊園北側大門牌樓 (FLYLE 半山莊園) 與圍牆碰撞體 (保留中央 18 米寬車道出口) ---
+    const gateZ = cz - 58;
+    this.addNeonSign('FLYLE 半山莊園', cx, baseY + 6.2, gateZ, Math.PI, '#14213d', '#ffd54f');
+    [[-11, gateZ], [11, gateZ]].forEach(([gx, gz]) => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(2.6, 8.5, 2.6), stoneMat);
+      pillar.position.set(cx + gx, baseY + 4.2, gz);
+      this.scene.add(pillar);
+      this.registerBoxCollider(cx + gx, gz, 2.8, 2.8, baseY + 10, 'gate');
+    });
+
+    const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(58, 4.2, 1.6), stoneMat);
+    wallLeft.position.set(cx - 41, baseY + 2.1, gateZ);
+    this.scene.add(wallLeft);
+    this.registerBoxCollider(cx - 41, gateZ, 58, 1.8, baseY + 6, 'wall');
+
+    const wallRight = new THREE.Mesh(new THREE.BoxGeometry(58, 4.2, 1.6), stoneMat);
+    wallRight.position.set(cx + 41, baseY + 2.1, gateZ);
+    this.scene.add(wallRight);
+    this.registerBoxCollider(cx + 41, gateZ, 58, 1.8, baseY + 6, 'wall');
+
+    // 庭園棕櫚樹群
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6f4e37 });
+    [[-50, -35], [-16, -40], [18, -40], [48, -28], [-52, 42], [16, 48]].forEach(([tx, tz]) => {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 7.5, 8), trunkMat);
+      trunk.position.set(cx + tx, baseY + 3.8, cz + tz);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(3.2, 3.5, 7), foliageMat);
+      crown.position.set(cx + tx, baseY + 7.8, cz + tz);
+      this.scene.add(trunk, crown);
+      this.registerBoxCollider(cx + tx, cz + tz, 1.2, 1.2, baseY + 10, 'tree');
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // 2. 香港島真實海岸地形與維多利亞港／香港仔海峽水域
   // --------------------------------------------------------------------------
   _buildHKIslandTerrainAndHarbour() {
-    // 維多利亞港、鯉魚門與香港仔海峽海面
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(24000, 24000), this.waterMaterial);
     sea.rotation.x = -Math.PI / 2;
     sea.position.set(-2200, -0.5, 1800);
@@ -500,19 +699,19 @@ export class HKMapEngine {
     const landMat = new THREE.MeshStandardMaterial({ color: 0x1e242d, roughness: 0.85 });
     const hillMat = new THREE.MeshStandardMaterial({ color: 0x234733, roughness: 0.92 });
 
-    // 港島主體陸地（灣仔北—銅鑼灣—北角—西灣河—筲箕灣—柴灣—小西灣）
-    const northEastLand = new THREE.Mesh(new THREE.BoxGeometry(8600, 1.0, 3800), landMat);
-    northEastLand.position.set(-650, -0.1, 350);
+    // 港島北岸及中西區—東區陸地
+    const northEastLand = new THREE.Mesh(new THREE.BoxGeometry(8800, 1.0, 3800), landMat);
+    northEastLand.position.set(-750, -0.1, 350);
     northEastLand.receiveShadow = true;
     this.scene.add(northEastLand);
 
-    // 港島南區陸地（黃竹坑—深灣—香港仔）
+    // 港島南區陸地
     const southLand = new THREE.Mesh(new THREE.BoxGeometry(3600, 1.0, 2200), landMat);
     southLand.position.set(-5500, -0.1, 3850);
     southLand.receiveShadow = true;
     this.scene.add(southLand);
 
-    // 鴨脷洲島嶼地形（海怡半島 +7m、鴨脷洲邨 +15m、利東邨玉桂山脊 +50m）
+    // 鴨脷洲島嶼地形（海怡半島 +7m、鴨脷洲邨 +15m、利東邨 +50m）
     const apLeiChauBase = new THREE.Mesh(new THREE.BoxGeometry(1650, 14.4, 1350), landMat);
     apLeiChauBase.position.set(-6950, 0.0, 4550);
     apLeiChauBase.receiveShadow = true;
@@ -522,8 +721,9 @@ export class HKMapEngine {
     leiTungRidge.position.set(-6551, 25.0, 4791);
     this.scene.add(leiTungRidge);
 
-    // 港島中央山脈（聶高信山、渣甸山、畢拿山、柏架山、哥連臣山）
+    // 港島中央山脈（太平山扯旗山、聶高信山、渣甸山、畢拿山、柏架山）
     const peaks = [
+      [-5150, 260, 1150, 820],  // 太平山主峰（位於中環半山莊園西南上方）
       [-3650, 180, 1650, 950],
       [-2100, 240, 1450, 1100],
       [-550, 280, 1650, 1200],
@@ -538,7 +738,7 @@ export class HKMapEngine {
   }
 
   // --------------------------------------------------------------------------
-  // 2. 建構港島北岸走廊與南區幹線道路網（雙線／三線單程、高架橋墩與護欄）
+  // 3. 建構中環半山盤山公路、港島北岸走廊與南區幹線道路網
   // --------------------------------------------------------------------------
   _buildRoadRibbon(pts, roadWidth = 22) {
     const positions = [];
@@ -606,52 +806,65 @@ export class HKMapEngine {
   }
 
   _buildRealRoadNetwork() {
+    this._buildRoadRibbon(SAMPLED_MIDLEVELS_ROAD, 18);
     this._buildRoadRibbon(SAMPLED_NORTH_ROAD, 24);
     this._buildRoadRibbon(SAMPLED_SOUTH_ROAD, 20);
   }
 
   // --------------------------------------------------------------------------
-  // 3. 在 18 個真實港島總站周圍生成屋苑、商廈、巴士站亭與霓虹招牌
+  // 4. 在中環政總與全港島 18 個真實總站周圍生成摩天商廈、屋苑與霓虹招牌
   // --------------------------------------------------------------------------
-  _buildAll18TerminusesAndDistricts() {
+  _buildAllTerminusesAndDistricts() {
     const canopyMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4, metalness: 0.5 });
-    const entries = Object.values(HK_LANDMARKS).filter((v, i, arr) => arr.findIndex(x => x.id === v.id) === i);
+    const entries = Object.values(HK_LANDMARKS).filter(
+      (v, i, arr) => v.id !== 'mid_levels' && arr.findIndex(x => x.id === v.id) === i
+    );
+
+    // 中環政府總部「門常開」雙塔拱門地標
+    const cg = HK_LANDMARKS.central_gov.pos;
+    this.createSolidBuilding(24, 48, 28, cg.x - 45, 0.5, cg.z - 55, 0, false);
+    this.createSolidBuilding(24, 48, 28, cg.x + 5, 0.5, cg.z - 55, 0, false);
+    const govBridge = new THREE.Mesh(new THREE.BoxGeometry(76, 12, 28), this.buildingMaterials[0]);
+    govBridge.position.set(cg.x - 20, 42, cg.z - 55);
+    this.scene.add(govBridge);
+    this.addNeonSign('香港特別行政區政府總部', cg.x - 20, 26, cg.z - 39, 0, '#023e8a', '#00e5ff');
 
     entries.forEach((lm, idx) => {
       const { x, y, z } = lm.pos;
 
-      // 巴士總站候車亭頂蓋與路線牌
       const canopy = new THREE.Mesh(new THREE.BoxGeometry(28, 0.8, 12), canopyMat);
       canopy.position.set(x + 22, y + 4.8, z);
       this.scene.add(canopy);
 
       this.addNeonSign(lm.name.split('（')[0].split('公共')[0], x + 22, y + 7.2, z + 6.2, 0, '#0f172a', '#ffd54f');
 
-      // 圍繞每個總站生成 8 棟真實密度港島屋苑／商業大廈（自動避開道路中心線）
       for (let b = 0; b < 8; b++) {
         const angle = (b / 8) * Math.PI * 2 + idx * 0.35;
         const dist = 68 + (b % 3) * 42;
         const bx = x + Math.cos(angle) * dist;
         const bz = z + Math.sin(angle) * dist;
         if (this._isNearRoad(bx, bz, 30)) continue;
+        // 避開中環半山莊園範圍
+        if (bx > -4780 && bx < -4580 && bz > 620 && bz < 820) continue;
 
         const w = 28 + ((idx + b) % 3) * 8;
         const d = 28 + ((idx * 2 + b) % 3) * 8;
-        const h = (lm.district === '灣仔區' ? 75 : 48) + ((idx * 13 + b * 19) % 65);
-        const matIdx = lm.district === '灣仔區' ? (b % 2) : (2 + (b % 3));
+        const isCore = lm.district.includes('中西區') || lm.district.includes('灣仔區');
+        const h = (isCore ? 85 : 48) + ((idx * 13 + b * 19) % 75);
+        const matIdx = isCore ? (b % 2) : (2 + (b % 3));
         this.createSolidBuilding(w, h, d, bx, Math.max(0, y - 0.5), bz, matIdx, true);
       }
     });
   }
 
   // --------------------------------------------------------------------------
-  // 4. 香港島動態城巴／新巴雙層巴士與紅色的士車流
+  // 5. 香港島動態城巴／新巴雙層巴士與紅色的士車流
   // --------------------------------------------------------------------------
   _spawnHKBusAndTaxiTraffic() {
     const specs = [
-      { w: 2.55, h: 4.3, l: 11.8, color: 0xfacc15 }, // 城巴黃紅雙層巴士 (2X/8P/592)
-      { w: 2.55, h: 4.3, l: 11.8, color: 0xf97316 }, // 新巴波浪雙層巴士 (8/82/85)
-      { w: 2.1, h: 1.5, l: 4.5, color: 0xd90429 }    // 香港市區紅色的士
+      { w: 2.55, h: 4.3, l: 11.8, color: 0xfacc15 }, // 城巴雙層巴士
+      { w: 2.55, h: 4.3, l: 11.8, color: 0xf97316 }, // 新巴雙層巴士
+      { w: 2.1, h: 1.5, l: 4.5, color: 0xd90429 }    // 香港紅色的士
     ];
 
     for (let i = 0; i < 36; i++) {
@@ -683,9 +896,15 @@ export class HKMapEngine {
   }
 
   // --------------------------------------------------------------------------
-  // 5. 查詢港島任意 (X, Z) 位置的精準地面／山坡／高架橋高程
+  // 6. 查詢港島任意 (X, Z) 位置的精準地面／半山莊園／山路／高架橋高程
   // --------------------------------------------------------------------------
   getGroundHeight(x, z) {
+    // 1. 中環半山頂級莊園平台 (海拔 58m)
+    if (x > -4765 && x < -4595 && z > 632 && z < 808) {
+      return 58.15;
+    }
+
+    // 2. 搜尋最近道路採樣點（包含中環半山盤山公路、北岸走廊與南區幹線）
     let minDistSq = Infinity;
     let nearestY = 0.5;
     for (let i = 0; i < SAMPLED_ROAD_POINTS.length; i++) {
@@ -700,18 +919,19 @@ export class HKMapEngine {
     }
     if (minDistSq < 28 * 28) return nearestY + 0.08;
 
-    // 鴨脷洲高地回傳真實海拔
+    // 3. 鴨脷洲高地真實海拔
     if (x > -7600 && x < -6200 && z > 4100 && z < 5200) {
       const distLeiTung = Math.hypot(x - (-6551.0), z - 4791.4);
       if (distLeiTung < 260) return 50.0;
       if (x < -6900) return 15.0;
       return 7.0;
     }
+
     return 0.5;
   }
 
   // --------------------------------------------------------------------------
-  // 6. 香港天文台動態天氣與光影系統 (晴天 / 黃昏 / 夜景 / 紅雨 / 黑雨雷暴)
+  // 7. 香港天文台動態天氣與光影系統
   // --------------------------------------------------------------------------
   _setupLightingAndWeather() {
     this.hemiLight = new THREE.HemisphereLight(0xa8dadc, 0x1d3557, 1.2);
