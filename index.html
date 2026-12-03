@@ -86,14 +86,23 @@
     }
     #minimap { width: 100%; height: 100%; display: block; }
 
-    /* 底部操作提示 */
+    /* 底部操作提示與音效開關 */
     .hud-bottom {
       position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
-      background: rgba(10, 15, 28, 0.84); backdrop-filter: blur(10px);
+      background: rgba(10, 15, 28, 0.86); backdrop-filter: blur(10px);
       border: 1px solid rgba(255,255,255,0.18); border-radius: 30px;
-      padding: 9px 20px; display: flex; gap: 16px; font-size: 12px; align-items: center;
+      padding: 8px 18px; display: flex; gap: 13px; font-size: 12px; align-items: center;
+      white-space: nowrap;
     }
     kbd { background: rgba(255,255,255,0.18); padding: 2px 6px; border-radius: 4px; font-family: monospace; color: #ffd54f; }
+    .audio-toggle {
+      background: rgba(255, 213, 79, 0.18); border: 1px solid rgba(255, 213, 79, 0.55);
+      color: #ffd54f; padding: 3px 10px; border-radius: 16px; font-size: 11px; font-weight: 800;
+      cursor: pointer; transition: 0.2s;
+    }
+    .audio-toggle.muted {
+      background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); color: #94a3b8;
+    }
 
     #toast {
       position: fixed; top: 18%; left: 50%; transform: translate(-50%, -50%);
@@ -130,7 +139,7 @@
       <span class="hero-name">FLYLE</span>
       <span class="badge">全球巨星 × 開明特首</span>
     </div>
-    <div class="wealth">家族可動用資產：HK$ 3,280 億 ｜ 副駕：寵物獅子</div>
+    <div class="wealth">家族可動用資產：<span id="wealth-val">HK$ 3,280 億</span> ｜ 副駕：寵物獅子</div>
     <div class="bar-group">
       <div class="bar-label"><span>🎤 全球巨星人氣</span><span id="pop-val">78%</span></div>
       <div class="bar-bg"><div id="pop-bar" class="bar-fill"></div></div>
@@ -170,15 +179,99 @@
   <div id="toast">歡迎回到西貢頂級海景莊園！駛出大門即可沿飛鵝山盤山路狂飆！</div>
 
   <div class="hud-bottom">
-    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 駕駛開篷超跑</span>
-    <span><kbd>Shift</kbd> 渦輪加速</span>
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 駕駛</span>
+    <span><kbd>Shift</kbd> 渦輪</span>
+    <span><kbd>Space</kbd> 手煞甩尾</span>
+    <span><kbd>H</kbd> 喇叭</span>
     <span><kbd>C</kbd> 運鏡：<strong id="cam-label" style="color:#4fc3f7;">GTA 動態追尾</strong></span>
     <span id="speed-display" style="color:#80cbc4;font-weight:700;">0 km/h</span>
+    <button id="audio-toggle-btn" class="audio-toggle">🔊 音效：開啟</button>
   </div>
 
   <script type="module">
     import * as THREE from 'three';
     import { HKMapEngine, HK_LANDMARKS, SAMPLED_ROAD_POINTS } from './hk-map-3d.js';
+
+    // ============================================================================
+    // 0. 香港載具與街頭互動音效引擎 (讀取 audio/ 資料夾內的 10 個 .wav 原聲帶)
+    // ============================================================================
+    class HKAudioEngine {
+      constructor() {
+        this.muted = false;
+        this.unlocked = false;
+        this.lastPlayed = {};
+
+        // 對應 audio/ 資料夾下的 10 個真實音效檔名
+        this.files = {
+          buzzer:       'audio/TH7102 B_D Buzzer.wav',       // H 鍵喇叭鳴笛 / 撞牆警示
+          gearBtn:      'audio/Voith Gear Button.wav',       // 切換運鏡 / 啟動按鈕
+          gearBtnN:     'audio/Voith Gear Button N.wav',     // 天氣切換 / 排入空檔按鈕
+          telargo:      'audio/95XX Telargo Sound.wav',      // 港式經典「叮咚」報站（任務完成／空降抵達）
+          airBrakeOpen: 'audio/7058 B_D Open.wav',           // 氣動排氣聲（渦輪啟動／急煞釋壓）
+          doorLock:     'audio/8038 Door Lock.wav',          // 車門中控上鎖（空降出發／鎖定導航）
+          handbrakeOn:  'audio/8325 Handbrake.wav',          // 拉起機械手煞車 (Space)
+          handbrakeOff: 'audio/8325 Off Handbrake.wav',      // 鬆開機械手煞車
+          money1:       'audio/8355 Money.wav',              // 行程排程調整音效
+          money2:       'audio/8355 Money 2.wav'             // 任務結算聲望與資金入帳音效
+        };
+
+        this.bank = {};
+        for (const [key, path] of Object.entries(this.files)) {
+          const audio = new Audio(encodeURI(path));
+          audio.preload = 'auto';
+          this.bank[key] = audio;
+        }
+      }
+
+      unlock() {
+        if (this.unlocked) return;
+        this.unlocked = true;
+      }
+
+      play(key, { volume = 0.85, cooldownMs = 120, restart = true } = {}) {
+        if (this.muted) return;
+        const base = this.bank[key];
+        if (!base) return;
+
+        const now = performance.now();
+        if (this.lastPlayed[key] && now - this.lastPlayed[key] < cooldownMs) return;
+        this.lastPlayed[key] = now;
+
+        try {
+          if (restart) {
+            base.pause();
+            base.currentTime = 0;
+          }
+          base.volume = Math.max(0, Math.min(1, volume));
+          const p = base.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {}); // 忽略瀏覽器首次互動前的自動播放攔截或尚未上傳檔案時的錯誤
+          }
+        } catch (e) {
+          // 確保音效不影響主遊戲迴圈流暢度
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        if (this.muted) {
+          Object.values(this.bank).forEach((a) => { try { a.pause(); } catch (e) {} });
+        }
+        return this.muted;
+      }
+    }
+
+    const sfx = new HKAudioEngine();
+    window.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
+    window.addEventListener('keydown', () => sfx.unlock(), { once: true });
+
+    const audioToggleBtn = document.getElementById('audio-toggle-btn');
+    audioToggleBtn.onclick = () => {
+      const muted = sfx.toggleMute();
+      audioToggleBtn.textContent = muted ? '🔇 音效：靜音' : '🔊 音效：開啟';
+      audioToggleBtn.classList.toggle('muted', muted);
+      if (!muted) sfx.play('gearBtn', { volume: 0.7 });
+    };
 
     // 1. 場景與渲染器
     const container = document.getElementById('canvas-container');
@@ -208,7 +301,6 @@
     const carbonMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.5, roughness: 0.4 });
     const leatherMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.7 });
 
-    // 流線型低趴底盤＋車頭引擎蓋＋車尾擾流翼
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.58, 4.9), bodyPaint);
     chassis.position.y = 0.55;
     chassis.castShadow = true;
@@ -245,8 +337,9 @@
       wheels.push(w);
     });
 
-    // 超跑雙頭燈（包含真實投射聚光燈，雨夜照亮山路）
-    const headLampL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    // 超跑雙頭燈（包含真實投射聚光燈）
+    const headLampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const headLampL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.12), headLampMat);
     headLampL.position.set(-0.78, 0.68, -2.46);
     const headLampR = headLampL.clone();
     headLampR.position.x = 0.78;
@@ -290,6 +383,7 @@
     playerCar.add(lion);
 
     // 4. 天氣切換、行程表與互動事件
+    let wealthBillion = 3280;
     let popularity = 78, govSupport = 70, currentDayIdx = 0, activeMission = null, cinematicTimer = 0;
 
     function showToast(msg) {
@@ -302,6 +396,7 @@
 
     document.querySelectorAll('.w-btn').forEach((btn) => {
       btn.onclick = () => {
+        sfx.play('gearBtnN', { volume: 0.75 });
         document.querySelectorAll('.w-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         mapEngine.setWeather(btn.dataset.w);
@@ -321,14 +416,16 @@
         const lm = HK_LANDMARKS[btn.dataset.loc];
         playerCar.position.copy(lm.pos);
         velocity = 0;
+        sfx.play('doorLock', { volume: 0.85 });
+        setTimeout(() => sfx.play('telargo', { volume: 0.85 }), 260);
         showToast(`🚁 私人直升機已將 FLYLE 與超跑空降至：${lm.name}`);
       };
     });
 
     const scheduleTypes = [
-      { label: '🎤 啟德演唱會', landmark: HK_LANDMARKS.kaitak, pop: +12, gov: -3, msg: '啟德主場館萬人合唱！全球巨星人氣大幅飆升！' },
-      { label: '🏛️ 特首政務會', landmark: HK_LANDMARKS.central, pop: -2, gov: +14, msg: '中環政總宣布開明新政！香港市民支持度大增！' },
-      { label: '🦁 西貢莊園休整', landmark: HK_LANDMARKS.saikung, pop: +2, gov: +2, msg: '回到西貢海景別墅陪獅子曬太陽，身心完全恢復！' }
+      { label: '🎤 啟德演唱會', landmark: HK_LANDMARKS.kaitak, pop: +12, gov: -3, cash: +15, msg: '啟德主場館萬人合唱！全球巨星人氣飆升，進帳 HK$15 億！' },
+      { label: '🏛️ 特首政務會', landmark: HK_LANDMARKS.central, pop: -2, gov: +14, cash: +5, msg: '中環政總宣布開明新政！香港市民支持度大增！' },
+      { label: '🦁 西貢莊園休整', landmark: HK_LANDMARKS.saikung, pop: +2, gov: +2, cash: +2, msg: '回到西貢海景別墅陪獅子曬太陽，身心完全恢復！' }
     ];
     const weekDays = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
     const weekPlan = [0, 1, 0, 1, 2, 0, 2];
@@ -343,7 +440,11 @@
         const b = document.createElement('button');
         b.className = 'day-btn';
         b.textContent = scheduleTypes[weekPlan[idx]].label;
-        b.onclick = () => { weekPlan[idx] = (weekPlan[idx] + 1) % scheduleTypes.length; renderSchedule(); };
+        b.onclick = () => {
+          weekPlan[idx] = (weekPlan[idx] + 1) % scheduleTypes.length;
+          sfx.play('money1', { volume: 0.75 });
+          renderSchedule();
+        };
         row.appendChild(b);
         list.appendChild(row);
       });
@@ -354,6 +455,7 @@
     document.getElementById('start-mission-btn').onclick = () => {
       activeMission = scheduleTypes[weekPlan[currentDayIdx]];
       mapEngine.setNavBeacon(activeMission.landmark.pos, activeMission.landmark.color);
+      sfx.play('doorLock', { volume: 0.85 });
       showToast(`已設定導航目標：${activeMission.label}！可沿山路飛馳或用直升機空降`);
     };
 
@@ -365,10 +467,9 @@
       mCtx.clearRect(0, 0, 170, 170);
       mCtx.save();
       mCtx.translate(85, 85);
-      mCtx.rotate(heading); // 地圖隨車頭方向旋轉
+      mCtx.rotate(heading);
 
       const scale = 0.085;
-      // 繪製道路網
       mCtx.strokeStyle = '#64748b';
       mCtx.lineWidth = 4;
       mCtx.beginPath();
@@ -381,7 +482,6 @@
       }
       mCtx.stroke();
 
-      // 繪製地標光點
       Object.values(HK_LANDMARKS).forEach((lm) => {
         const lx = (lm.pos.x - playerCar.position.x) * scale;
         const lz = (lm.pos.z - playerCar.position.z) * scale;
@@ -393,7 +493,6 @@
 
       mCtx.restore();
 
-      // 中央主角箭頭
       mCtx.fillStyle = '#ffd54f';
       mCtx.beginPath();
       mCtx.moveTo(85, 77);
@@ -404,18 +503,51 @@
       mCtx.fill();
     }
 
-    // 6. 駕駛物理與實心建築防穿牆循環
+    // 6. 駕駛物理、鍵盤音效觸發與實心建築防穿牆循環
     const keys = {};
     let velocity = 0, heading = Math.PI, camMode = 0, orbitAngle = 0;
+    let handbrakeEngaged = false;
+    let hornFlashTimer = 0;
 
     window.addEventListener('keydown', (e) => {
+      const firstPress = !keys[e.code];
       keys[e.code] = true;
-      if (e.code === 'KeyC') {
-        camMode = (camMode + 1) % 3;
-        document.getElementById('cam-label').textContent = ['GTA 動態追尾', '360° 巨星環繞特寫', '高空香港全景俯瞰'][camMode];
+
+      if (firstPress) {
+        if (e.code === 'KeyC') {
+          camMode = (camMode + 1) % 3;
+          document.getElementById('cam-label').textContent = ['GTA 動態追尾', '360° 巨星環繞特寫', '高空香港全景俯瞰'][camMode];
+          sfx.play('gearBtn', { volume: 0.8 });
+        }
+        if (e.code === 'KeyH') {
+          sfx.play('buzzer', { volume: 0.9, cooldownMs: 250 });
+          hornFlashTimer = 0.35;
+          showToast('📢 鳴笛示意！前方車輛與狗仔請讓道！');
+        }
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+          if (Math.abs(velocity) > 6) {
+            sfx.play('airBrakeOpen', { volume: 0.72, cooldownMs: 900 });
+          }
+        }
+        if (e.code === 'Space') {
+          if (!handbrakeEngaged) {
+            handbrakeEngaged = true;
+            sfx.play('handbrakeOn', { volume: 0.9, cooldownMs: 200 });
+          }
+        }
+        if ((e.code === 'KeyS' || e.code === 'ArrowDown') && velocity > 24) {
+          sfx.play('airBrakeOpen', { volume: 0.78, cooldownMs: 850 });
+        }
       }
     });
-    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+      if (e.code === 'Space' && handbrakeEngaged) {
+        handbrakeEngaged = false;
+        sfx.play('handbrakeOff', { volume: 0.85, cooldownMs: 200 });
+      }
+    });
 
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
@@ -430,26 +562,44 @@
 
       const grip = mapEngine.getRoadGripMultiplier();
       const isTurbo = keys['ShiftLeft'] || keys['ShiftRight'];
+      const isBraking = keys['KeyS'] || keys['ArrowDown'] || handbrakeEngaged;
       const maxSpeed = isTurbo ? 78 : 44;
       const accel = (isTurbo ? 52 : 28) * grip;
 
-      if (keys['KeyW'] || keys['ArrowUp']) velocity += accel * dt;
-      else if (keys['KeyS'] || keys['ArrowDown']) velocity -= 36 * grip * dt;
-      else velocity *= Math.pow(0.22 / grip, dt);
+      if (handbrakeEngaged) {
+        velocity *= Math.pow(0.06, dt); // 手煞車強力減速與甩尾鎖輪
+      } else if (keys['KeyW'] || keys['ArrowUp']) {
+        velocity += accel * dt;
+      } else if (keys['KeyS'] || keys['ArrowDown']) {
+        velocity -= 36 * grip * dt;
+      } else {
+        velocity *= Math.pow(0.22 / grip, dt);
+      }
 
       velocity = Math.max(-18, Math.min(maxSpeed, velocity));
 
       // 煞車尾燈亮起
-      tailMat.color.setHex((keys['KeyS'] || keys['ArrowDown']) ? 0xff9999 : 0xd90429);
+      tailMat.color.setHex(isBraking ? 0xff9999 : 0xd90429);
+
+      // 鳴笛時頭燈閃爍遠光
+      if (hornFlashTimer > 0) {
+        hornFlashTimer -= dt;
+        spotLight.intensity = 18;
+        headLampMat.color.setHex(0xfff066);
+      } else {
+        spotLight.intensity = 6.5;
+        headLampMat.color.setHex(0xffffff);
+      }
 
       if (Math.abs(velocity) > 0.4) {
         const dir = velocity >= 0 ? 1 : -1;
-        const turnRate = 2.05 * grip;
+        // 按住 Space 手煞車時轉向靈敏度提升，可在飛鵝山髮夾彎甩尾
+        const turnRate = (handbrakeEngaged ? 2.85 : 2.05) * grip;
         if (keys['KeyA'] || keys['ArrowLeft']) heading += turnRate * dir * dt;
         if (keys['KeyD'] || keys['ArrowRight']) heading -= turnRate * dir * dt;
       }
 
-      // 4 次物理子步進 + 實心建築物防穿牆碰撞（高速衝撞建築物也絕不會穿模！）
+      // 4 次物理子步進 + 實心建築物防穿牆碰撞
       const subSteps = 4;
       const subDt = dt / subSteps;
       let hitWall = false;
@@ -464,7 +614,10 @@
       }
 
       if (hitWall) {
-        velocity *= 0.72; // 撞牆滑行摩擦減速，不穿模、不卡死
+        if (Math.abs(velocity) > 10) {
+          sfx.play('buzzer', { volume: 0.65, cooldownMs: 700 });
+        }
+        velocity *= 0.72;
       }
 
       // 貼合西貢山路與地面高程
@@ -476,16 +629,23 @@
       wheels.forEach((w) => { w.rotation.x -= velocity * dt * 2.4; });
       lion.position.y = Math.sin(clock.elapsedTime * 4) * 0.03;
 
-      // 任務抵達檢測
+      // 任務抵達檢測（播放港式叮咚報站音效 + 資金人氣入帳音效）
       if (activeMission) {
         const d = Math.hypot(playerCar.position.x - activeMission.landmark.pos.x, playerCar.position.z - activeMission.landmark.pos.z);
         if (d < 36) {
           popularity = Math.max(0, Math.min(100, popularity + activeMission.pop));
           govSupport = Math.max(0, Math.min(100, govSupport + activeMission.gov));
+          wealthBillion += activeMission.cash;
+
           document.getElementById('pop-val').textContent = popularity + '%';
           document.getElementById('pop-bar').style.width = popularity + '%';
           document.getElementById('gov-val').textContent = govSupport + '%';
           document.getElementById('gov-bar').style.width = govSupport + '%';
+          document.getElementById('wealth-val').textContent = `HK$ ${wealthBillion.toLocaleString()} 億`;
+
+          sfx.play('telargo', { volume: 0.95 });
+          setTimeout(() => sfx.play('money2', { volume: 0.9 }), 550);
+
           showToast(`【${weekDays[currentDayIdx]}完成】${activeMission.msg}`);
           activeMission = null;
           mapEngine.clearNavBeacon();
@@ -535,7 +695,7 @@
       renderer.render(scene, camera);
     }
 
-    showToast('歡迎回到西貢頂級海景莊園！駛出大門即可沿飛鵝山盤山路狂飆！');
+    showToast('歡迎回到西貢頂級海景莊園！按 H 可鳴笛、Space 可拉手煞甩尾！');
     animate();
   </script>
 </body>
