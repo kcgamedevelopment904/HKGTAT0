@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FLYLE：巨星特首 3D 原型</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body { overflow: hidden; background: #070b14; font-family: "PingFang TC", "Microsoft JhengHei", sans-serif; color: #fff; }
+    #canvas-container { position: fixed; inset: 0; }
+
+    /* 左上角 FLYLE 狀態面板 */
+    .hud-stats {
+      position: fixed; top: 18px; left: 18px; width: 310px;
+      background: rgba(10, 15, 28, 0.78); backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 215, 100, 0.35); border-radius: 14px;
+      padding: 16px; box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    }
+    .title-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .hero-name { font-size: 20px; font-weight: 900; letter-spacing: 1px; color: #ffd54f; }
+    .badge { font-size: 11px; padding: 3px 8px; border-radius: 20px; background: linear-gradient(90deg, #ff5252, #ff9800); font-weight: 700; }
+    .wealth { font-size: 13px; color: #80cbc4; margin-bottom: 12px; font-weight: 700; }
+    .bar-group { margin-bottom: 8px; }
+    .bar-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; color: #cfd8dc; }
+    .bar-bg { height: 7px; background: rgba(255,255,255,0.12); border-radius: 4px; overflow: hidden; }
+    .bar-fill { height: 100%; transition: width 0.35s ease; }
+    #pop-bar { background: linear-gradient(90deg, #ff4081, #ff9100); width: 72%; }
+    #gov-bar { background: linear-gradient(90deg, #00e5ff, #2979ff); width: 65%; }
+    .wanted { margin-top: 10px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.1); }
+    .stars { color: #ffd54f; letter-spacing: 2px; font-size: 15px; }
+
+    /* 右上角一週行程排程器 */
+    .hud-schedule {
+      position: fixed; top: 18px; right: 18px; width: 340px;
+      background: rgba(10, 15, 28, 0.78); backdrop-filter: blur(12px);
+      border: 1px solid rgba(100, 200, 255, 0.35); border-radius: 14px;
+      padding: 16px; box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    }
+    .sched-header { font-size: 15px; font-weight: 800; margin-bottom: 10px; display: flex; justify-content: space-between; }
+    .day-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .day-row {
+      display: flex; justify-content: space-between; align-items: center;
+      background: rgba(255,255,255,0.06); padding: 7px 10px; border-radius: 8px;
+      font-size: 13px; border: 1px solid transparent; transition: 0.2s;
+    }
+    .day-row.active { border-color: #ffd54f; background: rgba(255, 213, 79, 0.14); }
+    .day-btn {
+      background: rgba(255,255,255,0.14); border: none; color: #fff;
+      padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 700;
+    }
+    .day-btn:hover { background: rgba(255,255,255,0.28); }
+    .action-btn {
+      width: 100%; padding: 10px; border: none; border-radius: 8px;
+      background: linear-gradient(90deg, #ffd54f, #ff9100); color: #111;
+      font-weight: 900; font-size: 14px; cursor: pointer; transition: transform 0.15s;
+    }
+    .action-btn:active { transform: scale(0.98); }
+
+    /* 底部操作提示與鏡頭切換 */
+    .hud-bottom {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: rgba(10, 15, 28, 0.8); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.18); border-radius: 30px;
+      padding: 10px 22px; display: flex; gap: 18px; font-size: 13px; align-items: center;
+    }
+    kbd { background: rgba(255,255,255,0.18); padding: 2px 7px; border-radius: 5px; font-family: monospace; font-weight: 700; color: #ffd54f; }
+    #cam-label { color: #4fc3f7; font-weight: 700; }
+
+    /* 中央動態提示橫幅 */
+    #toast {
+      position: fixed; top: 22%; left: 50%; transform: translate(-50%, -50%);
+      background: rgba(0, 0, 0, 0.85); border: 1px solid #ffd54f;
+      padding: 14px 28px; border-radius: 12px; font-size: 16px; font-weight: 800;
+      color: #ffd54f; opacity: 0; pointer-events: none; transition: opacity 0.35s;
+      text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-stats">
+    <div class="title-row">
+      <span class="hero-name">FLYLE</span>
+      <span class="badge">全球巨星 × 開明特首</span>
+    </div>
+    <div class="wealth">家族可動用資產：HK$ 3,280 億（近乎無限）</div>
+    <div class="bar-group">
+      <div class="bar-label"><span>🎤 全球巨星人氣</span><span id="pop-val">72%</span></div>
+      <div class="bar-bg"><div id="pop-bar" class="bar-fill"></div></div>
+    </div>
+    <div class="bar-group">
+      <div class="bar-label"><span>🏛️ 香港市民支持度</span><span id="gov-val">65%</span></div>
+      <div class="bar-bg"><div id="gov-bar" class="bar-fill"></div></div>
+    </div>
+    <div class="wanted">
+      <span>📸 狗仔與粉絲熱度</span>
+      <span id="wanted-stars" class="stars">★☆☆☆☆</span>
+    </div>
+  </div>
+
+  <div class="hud-schedule">
+    <div class="sched-header">
+      <span>📅 FLYLE 一週行程編排</span>
+      <span id="current-day-label" style="color:#ffd54f;">週一</span>
+    </div>
+    <div class="day-list" id="day-list"></div>
+    <button class="action-btn" id="start-mission-btn">🚀 出發執行今日行程（開啟 3D 導航光柱）</button>
+  </div>
+
+  <div id="toast">歡迎來到西貢海景莊園！獅子已在車旁就位。</div>
+
+  <div class="hud-bottom">
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 駕駛超跑</span>
+    <span><kbd>Shift</kbd> 渦輪加速</span>
+    <span><kbd>C</kbd> 切換運鏡：<span id="cam-label">GTA 動態追尾</span></span>
+    <span id="speed-display" style="color:#80cbc4;font-weight:700;">0 km/h</span>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // 1. 場景與高動態範圍渲染器初始化
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b162c);
+    scene.fog = new THREE.FogExp2(0x0b162c, 0.0022);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 1200);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    // 2. 光照系統（黃昏維港氛圍＋主光源陰影）
+    const hemiLight = new THREE.HemisphereLight(0x8ecae6, 0x1b263b, 1.1);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xffd166, 2.4);
+    sunLight.position.set(120, 180, 90);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 600;
+    const d = 220;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    scene.add(sunLight);
+
+    // 3. 維多利亞港與西貢海域水面
+    const seaGeo = new THREE.PlaneGeometry(2000, 2000);
+    const seaMat = new THREE.MeshStandardMaterial({
+      color: 0x072540, roughness: 0.18, metalness: 0.75
+    });
+    const sea = new THREE.Mesh(seaGeo, seaMat);
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.y = -0.5;
+    scene.add(sea);
+
+    // 輔助建立地塊建築函式
+    function createBlock(w, h, d, color, x, y, z, emissive = 0x000000) {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.2, emissive })
+      );
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      return mesh;
+    }
+
+    // 4. 三大核心區域建構
+    // (A) 西貢海景大型豪宅基地 (原點附近)
+    createBlock(90, 2, 90, 0x2d6a4f, 0, 0, 0); // 莊園草坪島
+    createBlock(28, 11, 20, 0xf8f9fa, -22, 6.5, -18); // 現代白色豪宅主體
+    createBlock(24, 5, 16, 0xe9ecef, -20, 14.5, -18); // 二樓海景露台
+    createBlock(14, 0.4, 8, 0x00b4d8, -22, 1.2, 0, 0x0077b6); // 無邊際泳池
+
+    // 豪宅私人停機坪
+    const helipad = new THREE.Mesh(
+      new THREE.CylinderGeometry(11, 11, 0.6, 32),
+      new THREE.MeshStandardMaterial({ color: 0x2b2d42 })
+    );
+    helipad.position.set(22, 1.1, -18);
+    helipad.receiveShadow = true;
+    scene.add(helipad);
+
+    // (B) 跨海高速大橋連接西貢 -> 啟德 -> 中環
+    createBlock(18, 1.5, 180, 0x343a40, 0, 0.5, -135); // 西貢往啟德大橋
+    createBlock(180, 1.5, 18, 0x343a40, -90, 0.5, -220); // 維港沿岸幹道往中環
+
+    // (C) 啟德巨蛋演唱會主場館 (Z = -220, X = 15)
+    createBlock(80, 2, 80, 0x1d3557, 15, 0, -220);
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(26, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0xff006e, emissive: 0x590d22, roughness: 0.25, metalness: 0.6 })
+    );
+    dome.position.set(15, 1, -220);
+    scene.add(dome);
+
+    // (D) 中環政府總部與金融摩天樓群 (X = -180, Z = -220)
+    createBlock(90, 2, 90, 0x2b2d42, -180, 0, -220);
+    createBlock(36, 22, 24, 0x4cc9f0, -180, 12, -230, 0x023e8a); // 開明特首政總大樓
+    createBlock(16, 85, 16, 0x1e293b, -205, 43, -200, 0x0f172a); // 金融中心摩天塔
+    createBlock(18, 70, 18, 0x334155, -155, 36, -195, 0x1e293b);
+
+    // 5. 主角 FLYLE 的開篷超跑 ＋ 副駕駛寵物獅子
+    const playerCar = new THREE.Group();
+    playerCar.position.set(0, 1.2, 12);
+    scene.add(playerCar);
+
+    // 超跑車身（豪門香檳金）
+    const carBody = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 0.9, 5.2),
+      new THREE.MeshStandardMaterial({ color: 0xffb703, metalness: 0.8, roughness: 0.2 })
+    );
+    carBody.position.y = 0.7;
+    carBody.castShadow = true;
+    playerCar.add(carBody);
+
+    // 車頭燈
+    const headLightL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.25, 0.2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    headLightL.position.set(-0.85, 0.75, -2.6);
+    const headLightR = headLightL.clone();
+    headLightR.position.x = 0.85;
+    playerCar.add(headLightL, headLightR);
+
+    // 主角 FLYLE（駕駛座，戴墨鏡巨星造型）
+    const flyle = new THREE.Group();
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.9, 12), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+    torso.position.y = 1.4;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 16), new THREE.MeshStandardMaterial({ color: 0xffcdb2 }));
+    head.position.y = 2.05;
+    const shades = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.15), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+    shades.position.set(0, 2.08, -0.22);
+    flyle.add(torso, head, shades);
+    flyle.position.set(-0.6, 0, -0.2);
+    playerCar.add(flyle);
+
+    // 寵物獅子（坐在副駕駛座一起兜風！）
+    const lion = new THREE.Group();
+    const lionBody = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.65, 1.0), new THREE.MeshStandardMaterial({ color: 0xe09f3e }));
+    lionBody.position.y = 1.35;
+    const lionMane = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 16), new THREE.MeshStandardMaterial({ color: 0x9e2a2b }));
+    lionMane.position.set(0, 1.75, -0.35);
+    const lionFace = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 16), new THREE.MeshStandardMaterial({ color: 0xe09f3e }));
+    lionFace.position.set(0, 1.75, -0.55);
+    lion.add(lionBody, lionMane, lionFace);
+    lion.position.set(0.62, 0, -0.1);
+    playerCar.add(lion);
+
+    // 6. 任務光柱導航點
+    const beaconGeo = new THREE.CylinderGeometry(5, 5, 140, 24, 1, true);
+    const beaconMat = new THREE.MeshBasicMaterial({
+      color: 0xffd54f, transparent: true, opacity: 0.32, side: THREE.DoubleSide
+    });
+    const missionBeacon = new THREE.Mesh(beaconGeo, beaconMat);
+    missionBeacon.visible = false;
+    scene.add(missionBeacon);
+
+    // 7. 行程系統與遊戲狀態
+    const scheduleTypes = [
+      { id: 'concert', label: '🎤 啟德演唱會', target: new THREE.Vector3(15, 1.2, -172), pop: +12, gov: -3, stars: 2, msg: '啟德萬人演唱會大成功！全球人氣飆升，狗仔隊正蜂擁而至！' },
+      { id: 'gov',     label: '🏛️ 特首政務會', target: new THREE.Vector3(-180, 1.2, -195), pop: -2, gov: +14, stars: 1, msg: '開明新政獲市民力挺！香港市民支持度大幅上升！' },
+      { id: 'rest',    label: '🦁 西貢豪宅休整', target: new THREE.Vector3(0, 1.2, 12), pop: +2, gov: +2, stars: -2, msg: '回到西貢莊園陪獅子曬太陽，狗仔熱度順利降溫！' }
+    ];
+
+    const weekDays = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
+    const weekPlan = [0, 1, 0, 1, 2, 0, 2]; // 預設一週排程索引
+    let currentDayIdx = 0;
+    let activeMission = null;
+    let popularity = 72;
+    let govSupport = 65;
+    let wantedStars = 1;
+
+    const dayListEl = document.getElementById('day-list');
+    function renderSchedule() {
+      dayListEl.innerHTML = '';
+      weekDays.forEach((day, idx) => {
+        const plan = scheduleTypes[weekPlan[idx]];
+        const row = document.createElement('div');
+        row.className = 'day-row' + (idx === currentDayIdx ? ' active' : '');
+        row.innerHTML = `<span><strong>${day}</strong></span>`;
+        const btn = document.createElement('button');
+        btn.className = 'day-btn';
+        btn.textContent = plan.label;
+        btn.onclick = () => {
+          weekPlan[idx] = (weekPlan[idx] + 1) % scheduleTypes.length;
+          renderSchedule();
+        };
+        row.appendChild(btn);
+        dayListEl.appendChild(row);
+      });
+      document.getElementById('current-day-label').textContent = weekDays[currentDayIdx];
+    }
+    renderSchedule();
+
+    function showToast(text) {
+      const t = document.getElementById('toast');
+      t.textContent = text;
+      t.style.opacity = '1';
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => { t.style.opacity = '0'; }, 3800);
+    }
+
+    function updateStatsUI() {
+      popularity = Math.max(0, Math.min(100, popularity));
+      govSupport = Math.max(0, Math.min(100, govSupport));
+      wantedStars = Math.max(0, Math.min(5, wantedStars));
+      document.getElementById('pop-val').textContent = popularity + '%';
+      document.getElementById('pop-bar').style.width = popularity + '%';
+      document.getElementById('gov-val').textContent = govSupport + '%';
+      document.getElementById('gov-bar').style.width = govSupport + '%';
+      document.getElementById('wanted-stars').textContent = '★'.repeat(wantedStars) + '☆'.repeat(5 - wantedStars);
+    }
+
+    document.getElementById('start-mission-btn').onclick = () => {
+      activeMission = scheduleTypes[weekPlan[currentDayIdx]];
+      missionBeacon.position.set(activeMission.target.x, 70, activeMission.target.z);
+      missionBeacon.visible = true;
+      showToast(`已設定導航目標：${activeMission.label}！請駕駛超跑前往金色光柱！`);
+    };
+
+    // 8. 鍵盤駕駛控制與三種動態運鏡模式
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+      if (e.code === 'KeyC') {
+        camMode = (camMode + 1) % 3;
+        const names = ['GTA 動態追尾', '360° 巨星環繞特寫', '港島全景俯瞰'];
+        document.getElementById('cam-label').textContent = names[camMode];
+      }
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    let velocity = 0;
+    let heading = 0;
+    let camMode = 0; // 0: 追尾, 1: 電影環繞, 2: 全景俯瞰
+    let orbitAngle = 0;
+    let cinematicTimer = 0;
+    const clock = new THREE.Clock();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 9. 主遊戲迴圈
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // 車輛物理移動
+      const isTurbo = keys['ShiftLeft'] || keys['ShiftRight'];
+      const maxSpeed = isTurbo ? 68 : 42;
+      const accel = isTurbo ? 46 : 28;
+
+      if (keys['KeyW'] || keys['ArrowUp']) velocity += accel * dt;
+      else if (keys['KeyS'] || keys['ArrowDown']) velocity -= 32 * dt;
+      else velocity *= Math.pow(0.18, dt);
+
+      velocity = Math.max(-18, Math.min(maxSpeed, velocity));
+
+      if (Math.abs(velocity) > 0.5) {
+        const turnDir = velocity >= 0 ? 1 : -1;
+        if (keys['KeyA'] || keys['ArrowLeft']) heading += 2.1 * turnDir * dt;
+        if (keys['KeyD'] || keys['ArrowRight']) heading -= 2.1 * turnDir * dt;
+      }
+
+      playerCar.rotation.y = heading;
+      playerCar.position.x -= Math.sin(heading) * velocity * dt;
+      playerCar.position.z -= Math.cos(heading) * velocity * dt;
+
+      // 獅子微幅呼吸律動
+      lion.position.y = Math.sin(clock.elapsedTime * 4) * 0.04;
+
+      // 顯示時速
+      const kmh = Math.round(Math.abs(velocity) * 3.2);
+      document.getElementById('speed-display').textContent = `${kmh} km/h`;
+
+      // 檢查是否抵達任務光柱
+      if (activeMission) {
+        missionBeacon.rotation.y += 1.5 * dt;
+        const dist = playerCar.position.distanceTo(activeMission.target);
+        if (dist < 16) {
+          popularity += activeMission.pop;
+          govSupport += activeMission.gov;
+          wantedStars += activeMission.stars;
+          updateStatsUI();
+          showToast(`【${weekDays[currentDayIdx]}完成】${activeMission.msg}`);
+          activeMission = null;
+          missionBeacon.visible = false;
+          cinematicTimer = 4.5; // 自動觸發 4.5 秒電影級 360° 環繞演出鏡頭！
+          currentDayIdx = (currentDayIdx + 1) % 7;
+          renderSchedule();
+        }
+      }
+
+      // 動態攝影機運鏡運算
+      const desiredCamPos = new THREE.Vector3();
+      const lookTarget = playerCar.position.clone().add(new THREE.Vector3(0, 2.2, 0));
+
+      if (cinematicTimer > 0 || camMode === 1) {
+        if (cinematicTimer > 0) cinematicTimer -= dt;
+        orbitAngle += 0.9 * dt;
+        desiredCamPos.set(
+          playerCar.position.x + Math.sin(orbitAngle) * 11,
+          playerCar.position.y + 4.2,
+          playerCar.position.z + Math.cos(orbitAngle) * 11
+        );
+      } else if (camMode === 2) {
+        desiredCamPos.set(playerCar.position.x, playerCar.position.y + 85, playerCar.position.z + 75);
+      } else {
+        // GTA 動態追尾鏡頭（隨車速自動拉遠）
+        const distBack = 12 + (Math.abs(velocity) / 68) * 5;
+        desiredCamPos.set(
+          playerCar.position.x + Math.sin(heading) * distBack,
+          playerCar.position.y + 5.2,
+          playerCar.position.z + Math.cos(heading) * distBack
+        );
+      }
+
+      camera.position.lerp(desiredCamPos, 1 - Math.exp(-7 * dt));
+      camera.lookAt(lookTarget);
+
+      renderer.render(scene, camera);
+    }
+
+    showToast('歡迎回到西貢海景莊園！按右上角出發執行行程，或開超跑帶獅子兜風！');
+    animate();
+  </script>
+</body>
+</html>
